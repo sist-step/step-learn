@@ -44,7 +44,7 @@ import { TileArt } from './tile-art'
 
 // ---------------------------------------------------------------- ログイン
 
-export const LoginPage = ({ next = '', error }: { next?: string; error?: string }) => (
+export const LoginPage = ({ moodleHref, next = '', error }: { moodleHref: string; next?: string; error?: string }) => (
   <AuthShell>
     <div class="auth-card">
       <h1>おかえりなさい</h1>
@@ -58,6 +58,12 @@ export const LoginPage = ({ next = '', error }: { next?: string; error?: string 
             旧STEP Learnでログイン
           </Button>
         </form>
+      </div>
+      <div class="auth-alt">
+        <p class="auth-or">または</p>
+        <Button href={moodleHref} size="lg" block iconEnd="arrowLongRight">
+          旧STEP Learnに移動
+        </Button>
       </div>
     </div>
   </AuthShell>
