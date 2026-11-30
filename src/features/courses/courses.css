@@ -243,6 +243,23 @@
   .subsection-head:hover .item-title { color: var(--text); }
 }
 
+/* アイテムの追加・削除: モーダルや行を、行の形のカードにして動かす（client.ts の buildCard） */
+.item-flight { position: fixed; z-index: 50; pointer-events: none; }
+.item-flight > * { position: absolute; }
+.item-flight-frame, .item-flight-modal, .item-flight-trash { inset: 0; border-radius: inherit; }
+.item-flight-frame { border: 1px solid var(--overlay-border); background: var(--surface-raised); box-shadow: var(--shadow-lg); }
+.item-flight.is-removed > .item-flight-frame { border-color: var(--danger); }
+.item-flight-modal { overflow: clip; }
+/* 枠と影を .item-flight-frame に任せるのは、複製したモーダルに残すと、大きさを変えている間に枠が中身と一緒に切れて見えるため */
+.item-flight-modal > .modal { position: absolute; max-width: none; max-height: none; margin: 0; border-color: transparent; background: none; backdrop-filter: none; box-shadow: none; overflow: hidden; }
+/* 複製したモーダルの種類のアイコンとタイトルを隠すのは、カードの側の同じものが重なって動くため */
+.item-flight-modal .kind-summary .item-icon { visibility: hidden; }
+.item-flight-modal input[name='title'] { color: transparent; }
+.item-flight.is-hidden > :is(.item-icon, .item-text) { color: var(--muted); }
+:root:has(.item-flight) .item-insert { display: none; }
+.item-flight-trash { display: grid; place-items: center; color: var(--danger-text); }
+::view-transition-group(item-flight), ::view-transition-old(item-flight), ::view-transition-new(item-flight) { animation-duration: 0.18s; }
+
 /* アイテムの追加: 種類を選ぶ → 設定する */
 .item-steps { position: relative; }
 .item-steps.is-switching { overflow: clip; }

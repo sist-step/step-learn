@@ -17,6 +17,7 @@ import { initMascots, initWalkers } from './client/mascot'
 import { aiDocked, aiHooks, initAiPanel, setAiOpen } from './features/ai/client'
 import { initAgentModelPickers } from './features/agent/client'
 import { initBulkPreview } from './features/admin/client'
+import { takeItemMotion } from './features/courses/client'
 import { prepareTheme, startTheme, themePage } from './features/theme/client'
 import { initVideoPlayers } from './client/media'
 import { EASE_IN_OUT, arrivalScrollY, easeScrollTo, textStart, textStyle, type TextStyle } from './client/flight'
@@ -1857,12 +1858,14 @@ async function visit(url: URL, { method = 'GET', body, pop = false, onFail }: Vi
     renderedKey = urlKey(new URL(location.href))
     const keepScroll = method === 'POST' && sameUrl && !next.hash
     const y = scrollY
-    const flight = method === 'POST' && page.redirected ? takeFlight() : null
+    const returned = method === 'POST' && page.redirected
+    const flight = returned ? takeFlight() : null
+    const prepareMotion = returned ? takeItemMotion(doc) : null
     let arrive: (() => void) | null = null
     await render(
       doc,
       () => {
-        arrive = flight && prepareArrival(flight)
+        arrive = (flight && prepareArrival(flight)) ?? prepareMotion?.() ?? null
         if (arrive) return scrollTo(0, y)
         if (pop) return scrollTo(0, history.state?.scrollY ?? 0)
         keepScroll ? scrollTo(0, y) : scrollToHash(next.hash)
