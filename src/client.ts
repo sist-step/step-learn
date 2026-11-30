@@ -17,8 +17,10 @@ import { initMascots, initWalkers } from './client/mascot'
 import { aiDocked, aiHooks, initAiPanel, setAiOpen } from './features/ai/client'
 import { initAgentModelPickers } from './features/agent/client'
 import { initBulkPreview } from './features/admin/client'
+import { takeItemMotion } from './features/courses/client'
 import { prepareTheme, startTheme, themePage } from './features/theme/client'
 import { initVideoPlayers } from './client/media'
+import { EASE_IN_OUT, arrivalScrollY, easeScrollTo, textStart, textStyle, type TextStyle } from './client/flight'
 import { $$, fetchJson, reducedMotion } from './client/dom'
 
 // --- モバイルのメニュー
@@ -1350,60 +1352,25 @@ async function searchUsers(input: HTMLInputElement) {
 }
 
 // --- 追加したセクションへ、モーダルに入力した名前を飛ばし、ほかの部品を周りから集める
-type TextStyle = Pick<CSSStyleDeclaration, 'fontSize' | 'fontWeight' | 'color' | 'letterSpacing'>
 type Flight = { left: number; centerY: number; style: TextStyle; known: Set<string> }
 
-const EASE_IN_OUT = 'cubic-bezier(0.65, 0, 0.35, 1)'
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)
 const GATHER_PARTS = '.section-num, .section-title-wrap > .small, .section-head > .chip, .section-caret, .row-actions .icon-btn, .add-item'
 const GATHER_DISTANCE = 56
 
 let pendingFlight: Flight | null = null
-
-const textStyle = (el: Element): TextStyle => {
-  const s = getComputedStyle(el)
-  return { fontSize: s.fontSize, fontWeight: s.fontWeight, color: s.color, letterSpacing: s.letterSpacing }
-}
 
 document.addEventListener('submit', (e) => {
   const form = e.target as HTMLFormElement
   const input = form.matches('[data-add-section]') ? form.querySelector<HTMLInputElement>('input[name=title]') : null
   pendingFlight = null
   if (e.defaultPrevented || !input || reducedMotion()) return
-  const r = input.getBoundingClientRect()
-  const s = getComputedStyle(input)
-  pendingFlight = {
-    left: r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft) - input.scrollLeft,
-    centerY: r.top + r.height / 2,
-    style: textStyle(input),
-    known: new Set($$('.section-card').map((el) => el.id)),
-  }
+  pendingFlight = { ...textStart(input), style: textStyle(input), known: new Set($$('.section-card').map((el) => el.id)) }
 })
 
 function takeFlight() {
   const flight = pendingFlight
   pendingFlight = null
   return flight
-}
-
-function arrivalScrollY(el: Element) {
-  const r = el.getBoundingClientRect()
-  const top = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0
-  if (r.top >= top && r.bottom <= innerHeight) return scrollY
-  const offset = Math.max(16, (innerHeight - top - r.height) / 2)
-  return Math.min(document.documentElement.scrollHeight - innerHeight, Math.max(0, scrollY + r.top - top - offset))
-}
-
-// scrollTo の smooth に任せないのは、速さの曲線と終わる時刻を、名前が飛ぶアニメーションと揃えられないため
-function easeScrollTo(y: number, duration: number) {
-  const from = scrollY
-  const start = performance.now()
-  const step = (now: number) => {
-    const t = Math.min(1, (now - start) / duration)
-    scrollTo(0, from + (y - from) * easeInOut(t))
-    if (t < 1) requestAnimationFrame(step)
-  }
-  requestAnimationFrame(step)
 }
 
 function gatherParts(card: HTMLElement, title: HTMLElement) {
@@ -1891,12 +1858,14 @@ async function visit(url: URL, { method = 'GET', body, pop = false, onFail }: Vi
     renderedKey = urlKey(new URL(location.href))
     const keepScroll = method === 'POST' && sameUrl && !next.hash
     const y = scrollY
-    const flight = method === 'POST' && page.redirected ? takeFlight() : null
+    const returned = method === 'POST' && page.redirected
+    const flight = returned ? takeFlight() : null
+    const prepareMotion = returned ? takeItemMotion(doc) : null
     let arrive: (() => void) | null = null
     await render(
       doc,
       () => {
-        arrive = flight && prepareArrival(flight)
+        arrive = (flight && prepareArrival(flight)) ?? prepareMotion?.() ?? null
         if (arrive) return scrollTo(0, y)
         if (pop) return scrollTo(0, history.state?.scrollY ?? 0)
         keepScroll ? scrollTo(0, y) : scrollToHash(next.hash)
