@@ -6,7 +6,7 @@
 
 ## 隔離のしかた
 
-- コンテナはネットワークにつながず、そのうえで Chromium はページの外からの読み込みをすべて止めます
+- コンテナはネットワークにつながず、そのうえで Chromium はページの外からの読み込みをすべて止めます。Tailwind CSS v4 の CDN の URL にだけは、通信せずに、イメージに入れてあるファイルを返します
 - ルートファイルシステムは読み取り専用で、書き込めるのは `/tmp`（tmpfs）だけ。Chromium のプロファイルは実行ごとに作って消します
 - ケーパビリティをすべて外し、アプリと同じグループの別の一般ユーザーで動かします。Chromium 自身の sandbox は、使うにはコンテナの権限を広げることになるので使っていません（`--no-sandbox`）
 - 記録は、学生のコードから書き換えられないよう、ページとは別の world（isolated world）で取ります
@@ -22,4 +22,12 @@ docker compose -f browser/compose.dev.yaml up -d --build   # 127.0.0.1:8092 で�
 
 ```sh
 BROWSER_URL=http://127.0.0.1:8092
+```
+
+## Tailwind CSS を更新する
+
+学生のプレビューは CDN にある v4 の最新を読み込みますが、採点はイメージに入れた版で開きます。新しい版のクラスが採点で効かないときは、`Dockerfile` の URL の版と `--checksum` を書き換えてビルドし直します。チェックサムは次のコマンドで求めます。
+
+```sh
+curl -sL https://cdn.jsdelivr.net/npm/@tailwindcss/browser@<版>/dist/index.global.js | shasum -a 256
 ```

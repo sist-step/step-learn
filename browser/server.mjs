@@ -13,6 +13,7 @@ import path from 'node:path'
 
 const LISTEN = process.env.BROWSER_LISTEN ?? 'unix:/run/browser/browser.sock'
 const CHROMIUM = process.env.CHROMIUM_PATH ?? '/usr/bin/chromium'
+const TAILWIND = '/opt/browser/tailwind.js'
 const SLOTS = Number(process.env.BROWSER_SLOTS ?? 2)
 
 const MAX_BODY_BYTES = 256 * 1024
@@ -441,6 +442,9 @@ const PAGE_URL = `${PAGE_ORIGIN}index.html`
 const PLACEHOLDER_IMAGE = Buffer.from(
   '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#d0d4da"/></svg>',
 ).toString('base64')
+// v4 だけにするのは、学生のプレビューで v3 などを読み込んだときと違うスタイルで記録しないようにするため
+const TAILWIND_URL = /^https:\/\/cdn\.jsdelivr\.net\/npm\/@tailwindcss\/browser@4(\.\d+){0,2}(\/dist\/index\.global\.js|\/)?$/
+const tailwind = fs.readFileSync(TAILWIND).toString('base64')
 const PLACEHOLDER_NOTE = '提出の中の画像は読み込めないので、幅 640px・高さ 480px の灰色の画像に置き換えて開いた'
 
 async function session(cdp, record, document) {
@@ -484,6 +488,16 @@ async function session(cdp, record, document) {
           responseCode: 200,
           responseHeaders: [{ name: 'Content-Type', value: 'image/svg+xml' }],
           body: PLACEHOLDER_IMAGE,
+        }).catch(() => {})
+      } else if (params.resourceType === 'Script' && TAILWIND_URL.test(url)) {
+        page('Fetch.fulfillRequest', {
+          requestId,
+          responseCode: 200,
+          responseHeaders: [
+            { name: 'Content-Type', value: 'application/javascript; charset=utf-8' },
+            { name: 'Access-Control-Allow-Origin', value: '*' },
+          ],
+          body: tailwind,
         }).catch(() => {})
       } else {
         note(`外部の読み込みを止めた: ${clip(url, 120)}`)
