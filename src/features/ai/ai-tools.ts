@@ -15,6 +15,7 @@ import {
   id,
   inCourse,
   inItem,
+  narrowTool,
   reorderProposal,
   sameMembers,
   sameSnapshot,
@@ -359,7 +360,7 @@ const PARENT_PROBLEM =
 
 const createSection = defineConfirmTool(
   'create_section',
-  'コースの末尾にセクションを追加する。parent_section_id を指定すると、そのセクションの末尾にサブセクションとして追加する。学生には非表示の状態で作られる。利用者が確認カードで承認してから実行される。',
+  'コースの末尾にセクションを追加する。parent_section_id を指定すると、そのセクションの末尾にサブセクションとして追加する。学生には非表示の状態で作られる。',
   z.object({
     course_id: id('コースの ID'),
     title: describedString('セクション名', 120, 1),
@@ -469,9 +470,12 @@ async function checkNewItem(c: AiToolContext, args: z.output<typeof createItemAr
   return { section: found.section, course: found.access.course, title, url, language, upload }
 }
 
+const createItemDescription = (creatable: string) =>
+  `セクションの末尾にアイテムを追加する。作れるのは${creatable}・コーディング問題（学生がブラウザでコードを書いて提出し、AI が制約ごとに判定する課題）。学生には非表示の状態で作られる。`
+
 const createItem = defineConfirmTool(
   'create_item',
-  'セクションの末尾にアイテムを追加する。作れるのはページ・リンク・ファイル（request_file で受け取ったもの）・コーディング問題（学生がブラウザでコードを書いて提出し、AI が制約ごとに判定する課題）。学生には非表示の状態で作られる。利用者が確認カードで承認してから実行される。',
+  createItemDescription('ページ・リンク・ファイル（request_file で受け取ったもの）'),
   createItemArgs,
   async (c, args) => {
     const checked = await checkNewItem(c, args)
@@ -542,7 +546,7 @@ const itemRows = (sectionId: number) =>
 
 const reorderSections = defineConfirmTool(
   'reorder_sections',
-  'コースのセクションを並べ替える。section_ids には、コースのすべてのセクション（サブセクションは除く）の ID を新しい順に並べる。利用者が確認カードで承認してから実行される。',
+  'コースのセクションを並べ替える。section_ids には、コースのすべてのセクション（サブセクションは除く）の ID を新しい順に並べる。',
   z.object({
     course_id: id('コースの ID'),
     section_ids: z.array(id('セクションの ID')).check(z.describe('すべてのセクションの ID を新しい順に')),
@@ -569,7 +573,7 @@ const reorderSections = defineConfirmTool(
 
 const reorderItems = defineConfirmTool(
   'reorder_items',
-  'セクションの中のアイテムを並べ替える。item_ids には、そのセクションのすべてのアイテム（サブセクションの中のものは除く）の ID を新しい順に並べる。サブセクションは今の位置のまま残る。別のセクションへ移すときは update_item を使う。利用者が確認カードで承認してから実行される。',
+  'セクションの中のアイテムを並べ替える。item_ids には、そのセクションのすべてのアイテム（サブセクションの中のものは除く）の ID を新しい順に並べる。サブセクションは今の位置のまま残る。別のセクションへ移すときは update_item を使う。',
   z.object({
     section_id: id('セクションの ID'),
     item_ids: z.array(id('アイテムの ID')).check(z.describe('セクションのすべてのアイテムの ID を新しい順に')),
@@ -601,7 +605,7 @@ const sectionSnapshot = (s: typeof sections.$inferSelect) => ({ title: s.title, 
 
 const updateSection = defineConfirmTool(
   'update_section',
-  'セクションの名前や説明を変える。利用者が確認カードで承認してから実行される。変えない欄は省く。',
+  'セクションの名前や説明を変える。変えない欄は省く。',
   z.object({
     section_id: id('セクションの ID'),
     title: z.optional(describedString('新しいセクション名', 120, 1)),
@@ -747,9 +751,12 @@ function itemChanges(item: Item, args: UpdateItemArgs, upload: AiUpload | undefi
   ]
 }
 
+const updateItemDescription = (file: string) =>
+  `アイテムのタイトル・本文・URL・セクション、${file}コーディング問題の制約・補足・最初のコードを変える。変えない欄は省く。`
+
 const updateItem = defineConfirmTool(
   'update_item',
-  'アイテムのタイトル・本文・URL・セクション、ファイルのアイテムのファイル、コーディング問題の制約・補足・最初のコードを変える。利用者が確認カードで承認してから実行される。変えない欄は省く。',
+  updateItemDescription('ファイルのアイテムのファイル、'),
   updateItemArgs,
   async (c, args) => {
     const found = await itemOf(c.var.user!, args.item_id)
@@ -839,7 +846,7 @@ async function visibilityTarget(user: User, target: (typeof VISIBILITY_TARGETS)[
 
 const setVisibility = defineConfirmTool(
   'set_visibility',
-  'セクションかアイテムを、学生に表示するか非表示にするかを切り替える。利用者が確認カードで承認してから実行される。',
+  'セクションかアイテムを、学生に表示するか非表示にするかを切り替える。',
   z.object({
     target: z.enum(VISIBILITY_TARGETS).check(z.describe('section: セクション / item: アイテム')),
     id: id('セクションかアイテムの ID'),
@@ -880,3 +887,21 @@ export const AI_TOOLS: readonly AiAgentTool[] = [
   updateItem,
   setVisibility,
 ]
+
+const WITHOUT_FILE = new Map<AiAgentTool, AiAgentTool>([
+  [
+    createItem,
+    narrowTool(
+      createItem,
+      createItemDescription('ページ・リンク'),
+      z.extend(z.omit(createItemArgs, { file_id: true, file_open: true }), {
+        type: z.enum(['page', 'link', 'code']).check(z.describe('page: ページ（Markdown の本文） / link: リンク / code: コーディング問題')),
+        body: z.optional(describedString('ページは本文、コードは問題文、リンクは説明（いずれも Markdown）', 100_000)),
+      }),
+    ),
+  ],
+  [updateItem, narrowTool(updateItem, updateItemDescription(''), z.omit(updateItemArgs, { file_id: true }))],
+])
+
+/** ファイルを受け取れない MCP で出すツール。AI_TOOLS から、ファイルを置く・差し替える引数を除いたもの */
+export const AI_TOOLS_WITHOUT_FILES: readonly AiAgentTool[] = AI_TOOLS.map((tool) => WITHOUT_FILE.get(tool) ?? tool)
