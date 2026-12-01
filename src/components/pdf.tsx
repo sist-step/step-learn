@@ -14,17 +14,19 @@ export const PdfBar = ({
   crumbs,
   title,
   hiddenNote,
+  viewerOnly = false,
   children,
 }: {
   crumbs: readonly Crumb[]
   title: string
   hiddenNote?: string
+  viewerOnly?: boolean
   children?: Child
 }) => {
   useStyle('/src/components/pdf.css')
   return (
     <ItemBar type="file" crumbs={crumbs} title={title} hiddenNote={hiddenNote}>
-      <SegmentedControl name="pdf-mode" label="PDF の表示方法" options={PDF_MODE_OPTIONS} class="pdf-mode" data-pdf-mode />
+      {!viewerOnly && <SegmentedControl name="pdf-mode" label="PDF の表示方法" options={PDF_MODE_OPTIONS} class="pdf-mode" data-pdf-mode />}
       {children}
     </ItemBar>
   )
@@ -59,7 +61,8 @@ export const PdfViewerBody = ({ title, tail }: { title: string; tail?: Child }) 
   </>
 )
 
-export const PdfStage = ({ src, title }: { src: string; title: string }) => {
+// viewerOnly でブラウザの表示を残さないのは、ブラウザの PDF の表示には保存のボタンがあるため
+export const PdfStage = ({ src, title, viewerOnly = false }: { src: string; title: string; viewerOnly?: boolean }) => {
   useStyle('/src/components/pdf.css')
   return (
     <div class="pdf-stage">
@@ -67,7 +70,7 @@ export const PdfStage = ({ src, title }: { src: string; title: string }) => {
         <PdfViewerBody title={title} />
       </div>
       {/* src を最初から入れないのは、ブラウザの表示に切り替えるまで同じ PDF を二重に読み込まないようにするため */}
-      <iframe class="pdf-frame" title={title} data-pdf-frame={src} hidden />
+      {!viewerOnly && <iframe class="pdf-frame" title={title} data-pdf-frame={src} hidden />}
     </div>
   )
 }

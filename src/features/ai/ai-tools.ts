@@ -40,7 +40,7 @@ import { unixToDateInput } from '../../lib/course-period'
 import { courseSections, getCourseAccessFor, nextPosition, reorderRows, sectionEntries, touchCourse } from '../../lib/courses'
 import { contains, db } from '../../lib/db'
 import { insertItem, itemFileColumns } from '../../lib/item-kinds'
-import { isHttpUrl } from '../../lib/forms'
+import { fileOpenError, isHttpUrl } from '../../lib/forms'
 import { getQuizSettings } from '../quiz/quiz-items'
 import { getSurveySettings } from '../survey/survey-items'
 import { getPublicationSettings } from '../publication/publication-items'
@@ -49,7 +49,7 @@ import { availableCodeLanguages } from '../code/sandbox'
 import { bundleFiles, codeItems, courses, enrollments, items, sections } from '../../lib/schema'
 import { sectionTree } from '../../lib/section-tree'
 import { deleteKeys, inBackground, storage } from '../../lib/storage'
-import { ITEM_TYPE_LABELS, LINK_TARGET_LABELS, LINK_TARGETS, type Item, type User } from '../../lib/types'
+import { FILE_OPEN_LABELS, FILE_OPENS, ITEM_TYPE_LABELS, LINK_TARGET_LABELS, LINK_TARGETS, type Item, type User } from '../../lib/types'
 
 const MAX_LISTED_COURSES = 100
 // 本文を丸ごと渡さないのは、長いページを読むたびに、その会話の以後のすべての要求にその長さの料金がかかるため
@@ -212,6 +212,7 @@ function itemDetail(item: Item) {
         file_name: item.fileName,
         file_size: item.fileSize,
         file_type: item.fileType,
+        file_open: item.fileOpen,
         description: item.body.slice(0, MAX_BODY_LENGTH),
       }
     // PDF の中身を返さないのは、学生にまだ見せていないページまで読めてしまうため
@@ -422,6 +423,15 @@ const createItemArgs = z.object({
   link_target: z.optional(
     z.enum(LINK_TARGETS).check(z.describe('リンクの開き方。new: 新しいタブ / same: 同じタブ / embed: ページに埋め込む')),
   ),
+  file_open: z.optional(
+    z
+      .enum(FILE_OPENS)
+      .check(
+        z.describe(
+          'ファイルの開き方。default: ブラウザで開けるものは表示し、ダウンロードもできる / open: 表示だけ（ダウンロードできない） / download: ダウンロードだけ（表示しない）',
+        ),
+      ),
+  ),
   language: z.optional(
     z
       .enum(CODE_LANGUAGES)
@@ -454,6 +464,8 @@ async function checkNewItem(c: AiToolContext, args: z.output<typeof createItemAr
     )
   const upload = args.type === 'file' && args.file_id ? findUpload(c.var.user!.id, args.file_id) : undefined
   if (args.type === 'file' && !upload) return fail(args.file_id ? UPLOAD_NOT_FOUND : 'ファイルには file_id を渡してください。')
+  const openProblem = upload && fileOpenError(args.file_open ?? 'default', undefined, { type: upload.fileType, name: upload.fileName })
+  if (openProblem) return fail(openProblem)
   return { section: found.section, course: found.access.course, title, url, language, upload }
 }
 
@@ -475,6 +487,7 @@ const createItem = defineConfirmTool(
         ...(link ? [{ label: 'URL', before: '', after: url }] : []),
         ...(link ? [{ label: '開き方', before: '', after: LINK_TARGET_LABELS[args.link_target ?? 'new'] }] : []),
         ...(upload ? [fileChange({ name: '', size: 0 }, upload)] : []),
+        ...(upload ? [{ label: '開き方', before: '', after: FILE_OPEN_LABELS[args.file_open ?? 'default'] }] : []),
         ...(code ? [{ label: '言語', before: '', after: CODE_LANGUAGE_LABELS[language] }] : []),
         ...(code ? changed('制約', '', constraintLines(toConstraints(args.constraints ?? [])), true) : []),
         ...(code ? changed('補足', '', args.criteria, true) : []),
@@ -497,6 +510,7 @@ const createItem = defineConfirmTool(
       body: args.body ?? '',
       url,
       linkTarget: args.link_target,
+      fileOpen: args.file_open,
       hidden: 1,
       file: stored,
       code: { language, criteria: args.criteria ?? '', constraints: toConstraints(args.constraints ?? []) },
@@ -646,6 +660,7 @@ const itemSnapshot = (item: Item) => {
     body: item.body,
     url: item.url,
     linkTarget: item.linkTarget,
+    fileOpen: item.fileOpen,
     sectionId: item.sectionId,
     ...(item.type === 'file' && { fileKey: item.fileKey }),
     code: code ? { starter: code.starter, stdin: code.stdin, criteria: code.criteria, constraints: code.constraints } : null,
@@ -664,6 +679,7 @@ const updateItemArgs = z.object({
   body: z.optional(describedString('新しい本文・問題文・説明（Markdown）。一部だけでなく全文を書く', 100_000)),
   url: z.optional(describedString('新しい URL（リンクだけ）', 2000)),
   link_target: z.optional(z.enum(LINK_TARGETS).check(z.describe('リンクの開き方（リンクだけ）'))),
+  file_open: z.optional(z.enum(FILE_OPENS).check(z.describe('ファイルの開き方（ファイルだけ）。値は create_item と同じ'))),
   section_id: z.optional(id('移し先のセクションの ID（同じコースの中だけ）。移すと末尾に入る')),
   file_id: z.optional(fileId('差し替える新しいファイル（ファイルだけ）')),
   constraints: z.optional(constraintsSchema('新しい制約の一覧（コーディング問題だけ）。一部だけでなくすべての制約を書く')),
@@ -683,6 +699,12 @@ function checkItemArgs(item: Item, args: UpdateItemArgs, sectionCourse: number |
   if (args.file_id !== undefined && !upload) return UPLOAD_NOT_FOUND
   if ((args.url !== undefined || args.link_target !== undefined) && item.type !== 'link')
     return 'URL と開き方はリンクのアイテムでだけ変えられます。'
+  if (args.file_open !== undefined && item.type !== 'file') return 'ファイルの開き方は、ファイルのアイテムでだけ変えられます。'
+  if (upload || args.file_open !== undefined) {
+    const file = upload ? { type: upload.fileType, name: upload.fileName } : { type: item.fileType ?? '', name: item.fileName ?? '' }
+    const problem = fileOpenError(args.file_open ?? item.fileOpen, item.completion, file)
+    if (problem) return problem
+  }
   if (args.url !== undefined && !isHttpUrl(args.url.trim())) return 'URL は http:// か https:// で始めてください。'
   const codeArgs = [args.constraints, args.criteria, args.starter, args.stdin]
   if (codeArgs.some((v) => v !== undefined) && item.type !== 'code')
@@ -709,6 +731,7 @@ function itemChanges(item: Item, args: UpdateItemArgs, upload: AiUpload | undefi
     ...changed(BODY_LABELS[item.type], item.body, args.body, true),
     ...changed('URL', item.url, args.url?.trim()),
     ...changed('開き方', LINK_TARGET_LABELS[item.linkTarget], args.link_target && LINK_TARGET_LABELS[args.link_target]),
+    ...changed('開き方', FILE_OPEN_LABELS[item.fileOpen], args.file_open && FILE_OPEN_LABELS[args.file_open]),
     ...(upload ? [fileChange({ name: item.fileName ?? '', size: item.fileSize ?? 0 }, upload)] : []),
     ...(args.section_id !== undefined && args.section_id !== item.sectionId
       ? [{ label: 'セクション', before: sectionTitle(item.sectionId), after: sectionTitle(args.section_id) }]
@@ -758,6 +781,7 @@ const updateItem = defineConfirmTool(
           body: args.body ?? item.body,
           url: args.url?.trim() ?? item.url,
           linkTarget: args.link_target ?? item.linkTarget,
+          fileOpen: args.file_open ?? item.fileOpen,
           ...itemFileColumns(stored),
           ...(moving && { sectionId: args.section_id, position: nextPosition(sectionEntries(args.section_id!)) }),
         })

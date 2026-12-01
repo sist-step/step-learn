@@ -1,3 +1,5 @@
+import type { FileOpen } from './types'
+
 type PreviewKind = 'pdf' | 'image' | 'video' | 'audio' | 'text'
 
 // 種類が空や別物（.ts が video/mp2t など）で届くことがあるので、テキストは拡張子でも判定する
@@ -36,6 +38,23 @@ export const typeFromName = (name: string) => TYPE_BY_EXTENSION[name.split('.').
 
 /** ブラウザでページとして開けるファイル（HTML） */
 export const isHtmlFile = (type: string, name: string) => type === 'text/html' || /\.html?$/i.test(name)
+
+/** ブラウザで表示できるファイルか */
+export const isOpenableFile = (type: string, name: string) => previewKind(type, name) !== null || isHtmlFile(type, name)
+
+const FILE_OPEN_RULES: Record<FileOpen, { opens: boolean; download: boolean }> = {
+  default: { opens: true, download: true },
+  open: { opens: true, download: false },
+  download: { opens: false, download: true },
+}
+
+/** ファイルのアイテムを、開き方の設定でどう見せるか */
+export function fileOpening(item: { fileOpen: FileOpen; fileType: string | null; fileName: string | null }) {
+  const { opens, download } = FILE_OPEN_RULES[item.fileOpen]
+  const type = item.fileType ?? ''
+  const name = item.fileName ?? ''
+  return { preview: opens ? previewKind(type, name) : null, html: opens && isHtmlFile(type, name), download }
+}
 
 // allow-same-origin を付けないのは、教材の HTML のスクリプトを別のオリジンとして動かし、STEP Learn のクッキーや画面に触れさせないため
 /** アップロードされた HTML をページとして開くときの CSP */

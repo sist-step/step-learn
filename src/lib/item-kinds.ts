@@ -10,7 +10,7 @@ import { nextPosition, placeBefore, sectionEntries, type EntryRef } from './cour
 import { db, type DB } from './db'
 import { codeItems, collabItems, items, publicationItems, sections } from './schema'
 import { deleteKeys, inBackground, storage, type StoredFile } from './storage'
-import type { Completion, ItemType, LinkTarget } from './types'
+import type { Completion, FileOpen, ItemType, LinkTarget } from './types'
 
 type Tx = Parameters<Parameters<DB['transaction']>[0]>[0]
 
@@ -25,6 +25,7 @@ type NewItem = {
   body: string
   url?: string
   linkTarget?: LinkTarget
+  fileOpen?: FileOpen
   hidden: number
   completion?: Completion
   file?: StoredFile | null
@@ -128,6 +129,7 @@ export function insertItem(item: NewItem): number {
         body: item.body,
         url: link ? (item.url ?? '') : '',
         linkTarget: link ? (item.linkTarget ?? 'new') : 'new',
+        fileOpen: item.type === 'file' ? (item.fileOpen ?? 'default') : 'default',
         hidden: item.hidden,
         completion: item.completion ?? 'none',
         ...itemFileColumns(item.file),

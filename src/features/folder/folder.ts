@@ -1,5 +1,5 @@
 import type { TreeLink } from '../../lib/file-tree'
-import { isHtmlFile, previewKind } from '../../lib/preview'
+import { isOpenableFile } from '../../lib/preview'
 
 /** Moodle のフォルダーと同じ 4 つの設定。真偽は 0 / 1 */
 export type FolderSettings = {
@@ -28,7 +28,7 @@ export const folderBase = (courseId: number, itemId: number) => `/courses/${cour
 
 /** ブラウザで開けるファイルか。開けないものと、ブラウザで開かない設定のものは保存させる */
 export const opensInBrowser = (settings: Pick<FolderSettings, 'forceDownload'>, file: Pick<FolderFile, 'path' | 'type'>) =>
-  !settings.forceDownload && (previewKind(file.type, file.path) !== null || isHtmlFile(file.type, file.path))
+  !settings.forceDownload && isOpenableFile(file.type, file.path)
 
 /** 木の中のファイルを開くリンク */
 export function folderLinks(base: string, { settings, files }: FolderView) {
