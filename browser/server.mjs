@@ -13,6 +13,7 @@ import path from 'node:path'
 
 const LISTEN = process.env.BROWSER_LISTEN ?? 'unix:/run/browser/browser.sock'
 const CHROMIUM = process.env.CHROMIUM_PATH ?? '/usr/bin/chromium'
+const TAILWIND = '/opt/browser/tailwind.js'
 const SLOTS = Number(process.env.BROWSER_SLOTS ?? 2)
 
 const MAX_BODY_BYTES = 256 * 1024
@@ -54,6 +55,8 @@ const FLAGS = [
   '--hide-scrollbars',
   '--force-color-profile=srgb',
   '--lang=ja-JP',
+  // Emulation.setEmulatedMedia で指定しないのは、hover と pointer には効かず、@media (hover: hover) の中の :hover が「変わらない」と記録されるため
+  '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
   // ネットワークのないコンテナでも付けるのは、開発用の compose.dev.yaml ではネットワークにつながっているため
   '--proxy-server=127.0.0.1:9',
   '--proxy-bypass-list=<-loopback>',
@@ -351,14 +354,33 @@ const PAGE_HELPERS = `(() => {
     })
     return again ? [again] : []
   }
+  // 「,」でただ分けないのは、:is(a, b) や bg-[rgb(1,2,3)] のクラスの中の「,」で分けると、セレクターが壊れて記録から落ちるため
+  const splitSelectors = (list) => {
+    const out = ['']
+    let depth = 0
+    for (const [token] of list.matchAll(/\\\\.|[^]/g)) {
+      if (token === '(' || token === '[') depth++
+      if (token === ')' || token === ']') depth--
+      if (token === ',' && depth === 0) out.push('')
+      else out[out.length - 1] += token
+    }
+    return out.map((s) => s.trim())
+  }
+  // エスケープされた「:hover」を除くのは、md:hover:underline のようなクラスの名前の一部で、疑似クラスではないため
+  const HOVER = /(?<!\\\\):hover(?![\\w-])/g
+  // 隣の要素の :hover（a:hover + b）を記録しないのは、その要素にマウスを乗せても変わらず、「変わらない」という誤った記録になるため
+  const bySibling = (s) => /(?<!\\\\):hover(?![\\w-])[^,]*[+~]/.test(s)
+  let targets = []
   const hoverTargets = (limit) => {
     const selectors = []
-    const visit = (rules) => {
+    const visit = (rules, parent) => {
       for (const rule of rules) {
-        if (rule.selectorText && rule.selectorText.includes(':hover')) {
-          for (const s of rule.selectorText.split(',')) if (s.includes(':hover')) selectors.push(s.replace(/:hover/g, '').trim() || '*')
+        const own = rule.selectorText
+        const full = own && parent ? own.replace(/(?<!\\\\)&/g, () => ':is(' + parent + ')') : own || parent
+        if (own) {
+          for (const s of splitSelectors(full)) if (s.search(HOVER) >= 0 && !bySibling(s)) selectors.push(s.replace(HOVER, '') || '*')
         }
-        if (rule.cssRules) visit(rule.cssRules)
+        if (rule.cssRules) visit(rule.cssRules, full)
       }
     }
     for (const sheet of document.styleSheets) {
@@ -375,11 +397,17 @@ const PAGE_HELPERS = `(() => {
       if (el && !found.includes(el) && visible(el)) found.push(el)
       if (found.length >= limit) break
     }
+    targets = found
     return found
+  }
+  const lineage = (i) => {
+    const out = []
+    for (let el = targets[i]; el; el = el.parentElement) out.push(el)
+    return out
   }
   const look = (el) => {
     const cs = getComputedStyle(el)
-    return ['color', 'background-color', 'border-top-color', 'box-shadow', 'transform', 'opacity', 'text-decoration-line', 'cursor'].map((k) => k + ':' + cs.getPropertyValue(k))
+    return ['color', 'background-color', 'border-top-color', 'box-shadow', 'transform', 'translate', 'scale', 'rotate', 'filter', 'opacity', 'text-decoration-line', 'cursor'].map((k) => k + ':' + cs.getPropertyValue(k))
   }
   const notes = []
   // 学生のハンドラが止めなかったフォームの送信とリンクの移動だけを止めるのは、止めないとページが読み込み直され、続きの操作を試せないため
@@ -398,7 +426,7 @@ const PAGE_HELPERS = `(() => {
     const text = clip((el.innerText || el.value || '').replace(/\\s+/g, ' ').trim(), 40)
     return describe(el) + (text ? ' 「' + text + '」' : '')
   }
-  window.__step = { layout, state, diff, others, extra, nextTarget, idOf, hoverTargets, look, label, notes }
+  window.__step = { layout, state, diff, others, extra, nextTarget, idOf, hoverTargets, lineage, look, label, notes }
 })()`
 
 // ---------------------------------------------------------------- 1 回分の実行
@@ -414,6 +442,9 @@ const PAGE_URL = `${PAGE_ORIGIN}index.html`
 const PLACEHOLDER_IMAGE = Buffer.from(
   '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#d0d4da"/></svg>',
 ).toString('base64')
+// v4 だけにするのは、学生のプレビューで v3 などを読み込んだときと違うスタイルで記録しないようにするため
+const TAILWIND_URL = /^https:\/\/cdn\.jsdelivr\.net\/npm\/@tailwindcss\/browser@4(\.\d+){0,2}(\/dist\/index\.global\.js|\/)?$/
+const tailwind = fs.readFileSync(TAILWIND).toString('base64')
 const PLACEHOLDER_NOTE = '提出の中の画像は読み込めないので、幅 640px・高さ 480px の灰色の画像に置き換えて開いた'
 
 async function session(cdp, record, document) {
@@ -458,6 +489,16 @@ async function session(cdp, record, document) {
           responseHeaders: [{ name: 'Content-Type', value: 'image/svg+xml' }],
           body: PLACEHOLDER_IMAGE,
         }).catch(() => {})
+      } else if (params.resourceType === 'Script' && TAILWIND_URL.test(url)) {
+        page('Fetch.fulfillRequest', {
+          requestId,
+          responseCode: 200,
+          responseHeaders: [
+            { name: 'Content-Type', value: 'application/javascript; charset=utf-8' },
+            { name: 'Access-Control-Allow-Origin', value: '*' },
+          ],
+          body: tailwind,
+        }).catch(() => {})
       } else {
         note(`外部の読み込みを止めた: ${clip(url, 120)}`)
         page('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }).catch(() => {})
@@ -467,13 +508,7 @@ async function session(cdp, record, document) {
   await page('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
   await Promise.all([page('Page.enable'), page('Runtime.enable'), page('DOM.enable')])
   await page('CSS.enable')
-  await page('Emulation.setEmulatedMedia', {
-    features: [
-      { name: 'hover', value: 'hover' },
-      { name: 'pointer', value: 'fine' },
-      { name: 'prefers-color-scheme', value: 'light' },
-    ],
-  })
+  await page('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })
   const { frameTree } = await page('Page.getFrameTree')
   const frameId = frameTree.frame.id
 
@@ -531,13 +566,22 @@ async function run(cdp, html, record) {
     ctx,
     `(() => { const style = document.createElement('style'); style.id = 'step-learn-no-transition'; style.textContent = '*, *::before, *::after { transition: none !important; }'; document.documentElement.append(style) })()`,
   )
-  for (const objectId of (await s.handles(ctx, `__step.hoverTargets(${MAX_HOVERS})`)).slice(0, MAX_HOVERS)) {
+  const hoverTargets = (await s.handles(ctx, `__step.hoverTargets(${MAX_HOVERS})`)).slice(0, MAX_HOVERS)
+  for (const [i, objectId] of hoverTargets.entries()) {
     const target = await s.call(objectId, 'function () { return __step.label(this) }')
     const before = await s.call(objectId, 'function () { return __step.look(this) }')
-    const { nodeId } = await s.page('DOM.requestNode', { objectId })
-    await s.page('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] })
+    // その要素だけを :hover にしないのは、マウスを乗せると親も :hover になり、親の :hover で変わる要素（.card:hover .title）が「変わらない」と記録されるため
+    const lineage = await s.handles(ctx, `__step.lineage(${i})`)
+    const force = (forcedPseudoClasses) =>
+      Promise.all(
+        lineage.map(async (id) => {
+          const { nodeId } = await s.page('DOM.requestNode', { objectId: id })
+          await s.page('CSS.forcePseudoState', { nodeId, forcedPseudoClasses })
+        }),
+      )
+    await force(['hover'])
     const after = await s.call(objectId, 'function () { return __step.look(this) }')
-    await s.page('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] })
+    await force([])
     const changes = after.flatMap((v, i) => (v === before[i] ? [] : [`${before[i]} → ${v}`]))
     record.hovers.push({ target, changes })
   }
