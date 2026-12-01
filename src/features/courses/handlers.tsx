@@ -134,6 +134,7 @@ export async function show(c: Context<AppEnv>) {
       title: items.title,
       url: items.url,
       linkTarget: items.linkTarget,
+      fileOpen: items.fileOpen,
       fileName: items.fileName,
       fileSize: items.fileSize,
       fileType: items.fileType,

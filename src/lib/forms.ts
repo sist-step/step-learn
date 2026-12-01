@@ -18,7 +18,7 @@ import { checkNames, checkPrefix, parseNames } from '../features/admin/user-batc
 import { readSurveyForm } from '../features/survey/survey'
 import { dateInputToUnix, dateTimeInputToUnix, isDateInput, isDateTimeInput } from './course-period'
 import { checkPassword } from './password'
-import { isMediaFile } from './preview'
+import { isMediaFile, isOpenableFile } from './preview'
 import { PUBLICATION_STATUSES } from '../features/publication/publication'
 import { QUIZ_LOOKS, readQuizForm } from '../features/quiz/quiz'
 import { THEMES } from '../features/theme/theme'
@@ -28,10 +28,12 @@ import {
   COURSE_COLORS,
   COURSE_ROLES,
   ITEM_TYPES,
+  FILE_OPENS,
   LINK_TARGETS,
   MANAGED_ROLES,
   ROLES,
   type Completion,
+  type FileOpen,
   type ItemType,
 } from './types'
 import { checkUsername, normalizeUsername } from './username'
@@ -199,6 +201,16 @@ export function completionError(type: ItemType, completion: Completion | undefin
 const completionIssue = (v: { type: ItemType; completion?: Completion; file?: unknown }) =>
   completionError(v.type, v.completion, isFile(v.file) ? v.file : null)
 
+export function fileOpenError(open: FileOpen, completion: Completion | undefined, file: { type: string; name: string } | null) {
+  if (open === 'open' && file && !isOpenableFile(file.type, file.name))
+    return 'ブラウザで表示できない種類のファイルでは、「開くのみ」を選べません。'
+  if (open === 'download' && completion === 'play') return '「最後まで再生したら完了」にするときは、「ダウンロードのみ」を選べません。'
+  return null
+}
+
+const fileOpenIssue = (v: { type: ItemType; file_open: FileOpen; completion?: Completion; file?: unknown }) =>
+  v.type === 'file' ? fileOpenError(v.file_open, v.completion, isFile(v.file) ? v.file : null) : null
+
 // trimmed() を通さないのは、Python では行頭の空白が意味を持つため。改行をそろえるのは、フォームの送信で CRLF になるため
 const source = (label: string, max: number) =>
   z.pipe(
@@ -314,6 +326,7 @@ const itemFields = {
   type: choice(ITEM_TYPES, 'page'),
   language: choice(CODE_LANGUAGES, 'web'),
   link_target: choice(LINK_TARGETS, 'new'),
+  file_open: choice(FILE_OPENS, 'default'),
   collab_kind: choice(COLLAB_KINDS, 'doc'),
   collab_scope: choice(COLLAB_SCOPES, 'course'),
   completion: z.optional(z.enum(COMPLETIONS, '完了の条件が正しくありません。')),
@@ -330,6 +343,8 @@ const item = z.object({ ...itemFields, url: text('URL', 2000) }).check(
       ctx.issues.push({ code: 'custom', message: 'ファイルを選択してください。', input: v, path: ['file'] })
     const message = completionIssue(v)
     if (message) ctx.issues.push({ code: 'custom', message, input: v, path: ['completion'] })
+    const openMessage = fileOpenIssue(v)
+    if (openMessage) ctx.issues.push({ code: 'custom', message: openMessage, input: v, path: ['file_open'] })
   }),
 )
 
@@ -370,6 +385,8 @@ const itemEdit = z
     z.superRefine((v, ctx) => {
       const message = completionIssue(v)
       if (message) ctx.issues.push({ code: 'custom', message, input: v, path: ['completion'] })
+      const openMessage = fileOpenIssue(v)
+      if (openMessage) ctx.issues.push({ code: 'custom', message: openMessage, input: v, path: ['file_open'] })
       const issues =
         v.type === 'code'
           ? codeItemIssues(v)

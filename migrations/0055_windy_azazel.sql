@@ -1,0 +1,1 @@
+ALTER TABLE `items` ADD `file_open` text DEFAULT 'default' NOT NULL;

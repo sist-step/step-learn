@@ -9,6 +9,8 @@ import {
   COMPLETION_LABELS,
   COMPLETIONS,
   COURSE_COLORS,
+  FILE_OPEN_LABELS,
+  FILE_OPENS,
   LINK_TARGET_LABELS,
   LINK_TARGETS,
   type Completion,
@@ -477,6 +479,29 @@ export const LinkTargetField = ({
     options={LINK_TARGETS.map((t) => ({ value: t, label: LINK_TARGET_LABELS[t] }))}
     value={value}
     hint={hint}
+    fieldClass={fieldClass}
+  />
+)
+
+export const FileOpenField = ({
+  id,
+  value = 'default',
+  error,
+  fieldClass,
+}: {
+  id?: string
+  value?: string
+  error?: string
+  fieldClass?: string
+}) => (
+  <SelectField
+    label="開き方"
+    name="file_open"
+    id={id}
+    options={FILE_OPENS.map((t) => ({ value: t, label: FILE_OPEN_LABELS[t] }))}
+    value={value}
+    error={error}
+    hint="デフォルトは、ブラウザで開けるファイルを表示し、ダウンロードもできます。「開くのみ」はダウンロードのボタンを出さず、「ダウンロードのみ」は画面に表示しません。"
     fieldClass={fieldClass}
   />
 )

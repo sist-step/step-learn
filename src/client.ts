@@ -111,7 +111,7 @@ function slideSegment(from: HTMLInputElement, to: HTMLInputElement) {
 let pdfMode: 'viewer' | 'browser' = 'viewer'
 function applyPdfMode() {
   $$<HTMLInputElement>('[data-pdf-mode] input').forEach((input) => (input.checked = input.value === pdfMode))
-  $$<HTMLElement>('[data-pdf-viewer]').forEach((el) => (el.hidden = pdfMode !== 'viewer'))
+  $$<HTMLElement>('[data-pdf-viewer]:has(+ [data-pdf-frame])').forEach((el) => (el.hidden = pdfMode !== 'viewer'))
   $$<HTMLIFrameElement>('iframe[data-pdf-frame]').forEach((frame) => {
     frame.hidden = pdfMode !== 'browser'
     if (!frame.hidden && !frame.getAttribute('src')) frame.src = frame.dataset.pdfFrame!

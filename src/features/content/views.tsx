@@ -27,6 +27,7 @@ import {
   ITEM_ICONS,
   ItemBar,
   ItemEditActions,
+  FileOpenField,
   ItemFileField,
   ItemIcon,
   LinkEmbed,
@@ -61,7 +62,7 @@ import type { FieldErrors } from '../../lib/forms'
 import { presentationBase } from '../presentation/presentation'
 import { publicationBase, type PublicationSettings, type PublicationView } from '../publication/publication'
 import { DEFAULT_FOLDER_SETTINGS, folderBase, type FolderSettings, type FolderView } from '../folder/folder'
-import { isHtmlFile, previewKind } from '../../lib/preview'
+import { fileOpening } from '../../lib/preview'
 import { quizFormRows, type QuizFormRow, type QuizLook, type QuizSettings } from '../quiz/quiz'
 import type { QuizView } from '../quiz/quiz-store'
 import { SurveyEditor, SurveyPanel, SurveySettingsCard } from '../survey/components/survey'
@@ -75,6 +76,7 @@ export type ItemInput = {
   body: string
   url: string
   linkTarget: string
+  fileOpen: string
   file: File | null
   starter: CodeFiles
   stdin: string
@@ -114,7 +116,7 @@ type CodeView = { language: CodeLanguage; goals: Goal[]; grade: GradeView | null
 
 export type OutlineItem = Pick<
   Item,
-  'id' | 'sectionId' | 'type' | 'title' | 'url' | 'linkTarget' | 'fileName' | 'fileType' | 'hidden' | 'completion' | 'position'
+  'id' | 'sectionId' | 'type' | 'title' | 'url' | 'linkTarget' | 'fileOpen' | 'fileName' | 'fileType' | 'hidden' | 'completion' | 'position'
 >
 
 export type OutlineSection = Pick<Section, 'id' | 'parentId' | 'position' | 'title' | 'hidden'>
@@ -200,6 +202,7 @@ export const ItemEditPage = ({
     body: item.body,
     url: item.url,
     linkTarget: item.linkTarget as string,
+    fileOpen: item.fileOpen as string,
     hidden: item.hidden,
     sectionId: item.sectionId,
     completion: item.completion as string,
@@ -266,6 +269,7 @@ export const ItemEditPage = ({
               </div>
             )}
             {item.type === 'file' && <ItemFileField name={item.fileName ?? ''} size={item.fileSize ?? 0} error={errors.file} />}
+            {item.type === 'file' && <FileOpenField id="f-file-open" value={v.fileOpen} error={errors.file_open} />}
             {presentation && <PresentationEditNote summary={presentation} />}
             {finalized ? (
               <div class="field">
@@ -453,9 +457,10 @@ export const ItemPage = ({
   const isDone = done.has(item.id)
   const base = `/courses/${id}/items`
   const fileUrl = `${base}/${item.id}/file`
-  const preview = item.type === 'file' ? previewKind(item.fileType ?? '', item.fileName ?? '') : null
+  const opening = item.type === 'file' ? fileOpening(item) : null
+  const preview = opening?.preview ?? null
   const previewUrl = `${fileUrl}?inline=1`
-  const html = item.type === 'file' && isHtmlFile(item.fileType ?? '', item.fileName ?? '')
+  const html = !!opening?.html
 
   const isTracked = (o: OutlineItem) => !!access.course.completionEnabled && o.completion !== 'none'
   const completeUrl = (o: OutlineItem) => `${base}/${o.id}/complete`
@@ -481,7 +486,7 @@ export const ItemPage = ({
 
   const navHref = (o: OutlineItem) => `${base}/${o.id}`
   const opensNewTab = (o: OutlineItem) =>
-    o.type === 'screen' || o.type === 'presentation' || (o.type === 'file' && previewKind(o.fileType ?? '', o.fileName ?? '') === 'pdf')
+    o.type === 'screen' || o.type === 'presentation' || (o.type === 'file' && fileOpening(o).preview === 'pdf')
   const hiddenParents = new Set(sections.filter((s) => s.hidden).map((s) => s.id))
   const hiddenSections = new Set(sections.filter((s) => s.hidden || (s.parentId && hiddenParents.has(s.parentId))).map((s) => s.id))
   const isHidden = (o: OutlineItem) => !!o.hidden || hiddenSections.has(o.sectionId)
@@ -549,11 +554,13 @@ export const ItemPage = ({
   )
 
   const pdfBar = pdf ? (
-    <PdfBar crumbs={barCrumbs} title={item.title} hiddenNote={hiddenNote}>
+    <PdfBar crumbs={barCrumbs} title={item.title} hiddenNote={hiddenNote} viewerOnly={!opening?.download}>
       {editButton}
-      <Button href={fileUrl} size="sm" icon="download" aria-label="ダウンロード" data-no-prefetch download {...onOpen(item)}>
-        <span class="hide-sm">ダウンロード</span>
-      </Button>
+      {opening?.download && (
+        <Button href={fileUrl} size="sm" icon="download" aria-label="ダウンロード" data-no-prefetch download {...onOpen(item)}>
+          <span class="hide-sm">ダウンロード</span>
+        </Button>
+      )}
     </PdfBar>
   ) : presenting ? (
     <PresentationBar
@@ -573,7 +580,7 @@ export const ItemPage = ({
         use={['/src/features/content/content.css', ...(restricted.locked.size > 0 ? (['/src/components/restriction.css'] as const) : [])]}
       />
       {pdf ? (
-        <PdfStage src={previewUrl} title={item.fileName ?? 'プレビュー'} />
+        <PdfStage src={previewUrl} title={item.fileName ?? 'プレビュー'} viewerOnly={!opening?.download} />
       ) : presenting ? (
         <PresentationStage base={presentationBase(id, item.id)} title={item.title} canManage={access.canManage} />
       ) : (
@@ -646,39 +653,54 @@ export const ItemPage = ({
             </LinkCard>
           )}
 
-          {item.type === 'file' && !pdf && (
+          {opening && !pdf && (
             <>
-              <LinkCard icon="file" class={`link-card-lg kind-${item.type}`}>
-                <span class="file-name">
-                  <span class="strong">{html ? 'ページを開く' : 'ファイルをダウンロード'}</span>
-                  <span class="file-meta muted small">
-                    <span class="truncate">{item.fileName}</span>
-                    <span>{formatBytes(item.fileSize ?? 0)}</span>
+              {!opening.download && !html && (!preview || (preview === 'text' && textPreview === null)) && (
+                <Alert tone="warning">このファイルは画面に表示できません。</Alert>
+              )}
+              {(opening.download || html) && (
+                <LinkCard icon="file" class={`link-card-lg kind-${item.type}`}>
+                  <span class="file-name">
+                    <span class="strong">{html ? 'ページを開く' : 'ファイルをダウンロード'}</span>
+                    <span class="file-meta muted small">
+                      <span class="truncate">{item.fileName}</span>
+                      <span>{formatBytes(item.fileSize ?? 0)}</span>
+                    </span>
                   </span>
-                </span>
-                {html && (
-                  <Button
-                    href={`${fileUrl}?open=1`}
-                    variant="primary"
-                    iconEnd="external"
-                    target="_blank"
-                    rel="noopener"
-                    data-no-prefetch
-                    {...onOpen(item)}
-                  >
-                    開く
-                  </Button>
-                )}
-                <Button href={fileUrl} variant={html ? 'default' : 'primary'} icon="download" data-no-prefetch download {...onOpen(item)}>
-                  ダウンロード
-                </Button>
-              </LinkCard>
+                  {html && (
+                    <Button
+                      href={`${fileUrl}?open=1`}
+                      variant="primary"
+                      iconEnd="external"
+                      target="_blank"
+                      rel="noopener"
+                      data-no-prefetch
+                      {...onOpen(item)}
+                    >
+                      開く
+                    </Button>
+                  )}
+                  {opening.download && (
+                    <Button
+                      href={fileUrl}
+                      variant={html ? 'default' : 'primary'}
+                      icon="download"
+                      data-no-prefetch
+                      download
+                      {...onOpen(item)}
+                    >
+                      ダウンロード
+                    </Button>
+                  )}
+                </LinkCard>
+              )}
               {textPreview !== null && (
                 <div class="file-preview-text">
                   <pre>{textPreview}</pre>
                   {(item.fileSize ?? 0) > TEXT_PREVIEW_MAX && (
                     <p class="muted small">
-                      先頭の {formatBytes(TEXT_PREVIEW_MAX)} だけを表示しています。全体はダウンロードして確認してください。
+                      先頭の {formatBytes(TEXT_PREVIEW_MAX)} だけを表示しています。
+                      {opening.download && '全体はダウンロードして確認してください。'}
                     </p>
                   )}
                 </div>
@@ -689,7 +711,7 @@ export const ItemPage = ({
                   src={previewUrl}
                   alt={item.title}
                   name={item.fileName ?? item.title}
-                  downloadHref={fileUrl}
+                  downloadHref={opening.download ? fileUrl : undefined}
                 />
               )}
               {preview === 'video' && (
@@ -704,6 +726,7 @@ export const ItemPage = ({
                   class="file-preview-audio"
                   src={previewUrl}
                   controls
+                  controlslist={opening.download ? undefined : 'nodownload'}
                   preload="metadata"
                   data-complete-on-ended={waitsFor(item, 'play') ? completeUrl(item) : undefined}
                 />

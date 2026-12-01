@@ -109,6 +109,16 @@ export const LINK_TARGET_LABELS: Record<LinkTarget, string> = {
   embed: 'ページに埋め込む',
 }
 
+export const FILE_OPENS = ['default', 'open', 'download'] as const
+
+export type FileOpen = (typeof FILE_OPENS)[number]
+
+export const FILE_OPEN_LABELS: Record<FileOpen, string> = {
+  default: 'デフォルト',
+  open: '開くのみ',
+  download: 'ダウンロードのみ',
+}
+
 export const COURSE_COLORS = ['cyan', 'indigo', 'sky', 'emerald', 'amber', 'rose', 'violet', 'teal', 'slate'] as const
 
 export const ROLE_LABELS: Record<Role, string> = {

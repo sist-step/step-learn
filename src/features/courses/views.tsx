@@ -8,6 +8,7 @@ import {
   ItemGrip,
   ItemIcon,
   ItemInsertButton,
+  FileOpenField,
   LinkTargetField,
   LessonBadge,
   LessonJump,
@@ -44,7 +45,7 @@ import type { CourseAvailability } from '../../lib/availability'
 import { courseImageUrl, type CourseImageKind } from '../../lib/course-images'
 import type { CourseAccess } from '../../lib/courses'
 import { MAX_IMAGE_SIZE } from '../../lib/images'
-import { previewKind } from '../../lib/preview'
+import { fileOpening } from '../../lib/preview'
 import { findLessons, lessonWhen } from '../../lib/section-date'
 import { entryItems, sectionOptions, sectionTree, treeItems, type TreeEntry } from '../../lib/section-tree'
 import { formatBytes } from '../../lib/bytes'
@@ -55,7 +56,19 @@ import { COMPLETION_LABELS, ITEM_TYPES, ITEM_TYPE_LABELS, type Completion, type 
 
 export type ItemLite = Pick<
   Item,
-  'id' | 'sectionId' | 'type' | 'title' | 'url' | 'linkTarget' | 'fileName' | 'fileSize' | 'fileType' | 'hidden' | 'completion' | 'position'
+  | 'id'
+  | 'sectionId'
+  | 'type'
+  | 'title'
+  | 'url'
+  | 'linkTarget'
+  | 'fileOpen'
+  | 'fileName'
+  | 'fileSize'
+  | 'fileType'
+  | 'hidden'
+  | 'completion'
+  | 'position'
 >
 
 // ---------------------------------------------------------------- 一覧
@@ -189,7 +202,7 @@ const ItemRow = ({
   const tracked = completion && completion !== 'none'
   const external = item.type === 'link' && item.linkTarget !== 'embed'
   const opensToComplete = isStudent && completion === 'view' && external && !done
-  const pdf = item.type === 'file' && previewKind(item.fileType ?? '', item.fileName ?? '') === 'pdf'
+  const pdf = item.type === 'file' && fileOpening(item).preview === 'pdf'
   const newTab = item.type === 'screen' || item.type === 'presentation' || pdf
   const href = item.type === 'screen' ? `${base}/screen` : base
   const meta =
@@ -415,6 +428,7 @@ const AddItemModal = ({
           hint="最大 30MB。PDF・画像はブラウザでプレビューできます。"
           fieldClass="when-file"
         />
+        <FileOpenField id="new-item-file-open" fieldClass="when-file" />
         {codeLanguages.length > 1 ? (
           <SelectField
             label="言語"

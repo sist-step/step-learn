@@ -48,13 +48,22 @@ import { currentJudge, grader, judgeSwitchable, preparer, setJudge } from '../co
 import { codeStore, duplicateCodeItem, getCodeItem, setCodeStage, updateCodeItem } from '../code/code-items'
 import { dateTimeInputToUnix } from '../../lib/course-period'
 import { db } from '../../lib/db'
-import { completionError, firstError, isFile, readConstraints, solutionOf, validate, type FieldErrors } from '../../lib/forms'
+import {
+  completionError,
+  fileOpenError,
+  firstError,
+  isFile,
+  readConstraints,
+  solutionOf,
+  validate,
+  type FieldErrors,
+} from '../../lib/forms'
 import { ITEM_KINDS, deleteStoredFiles, insertItem, itemFileColumns, sectionStoredFiles, storedFilesOf } from '../../lib/item-kinds'
 import { field, fileField, intParam, readFields, readForm, redirectWith, sameOriginReferer, wantsJson, type Form } from '../../lib/http'
 import { presentationStore } from '../presentation/presentation-items'
 import { getPublicationSettings, publicationViewOf, savePublicationSettings } from '../publication/publication-items'
 import { folderViewOf, saveFolderSettings } from '../folder/folder-items'
-import { HTML_PAGE_CSP, isHtmlFile, previewKind } from '../../lib/preview'
+import { HTML_PAGE_CSP, fileOpening } from '../../lib/preview'
 import { DEFAULT_PASS_PERCENT, MAX_QUIZ_JSON_LENGTH, isQuizLook, readQuizForm } from '../quiz/quiz'
 import { getQuizSettings, quizStore, saveQuizSettings } from '../quiz/quiz-items'
 import { quizViewOf } from '../quiz/quiz-store'
@@ -318,6 +327,7 @@ function readItemInput(form: Form): ItemInput {
     body: field(form, 'body', 100_000),
     url: field(form, 'url', 2000),
     linkTarget: field(form, 'link_target', 10),
+    fileOpen: field(form, 'file_open', 10),
     file: fileField(form, 'file'),
     starter: {
       html: sourceField(form, 'html', MAX_CODE_LENGTH),
@@ -411,6 +421,7 @@ export async function createItem(c: Context<AppEnv>) {
     body: input.body,
     url: input.url,
     linkTarget: input.link_target,
+    fileOpen: input.file_open,
     hidden,
     completion: access.course.completionEnabled ? (input.completion ?? 'none') : 'none',
     file: stored,
@@ -469,6 +480,8 @@ export async function updateItem(c: Context<AppEnv>) {
   const savedFile = { type: file?.type ?? item.fileType ?? '', name: file?.name ?? item.fileName ?? '' }
   const uploadError = result.ok ? await uploadProblem(file) : null
   const completionMessage = result.ok ? completionError(item.type, completion, item.type === 'file' ? savedFile : null) : null
+  const fileOpenMessage =
+    result.ok && item.type === 'file' ? fileOpenError(result.values.file_open, result.values.completion, savedFile) : null
   const agentModel =
     result.ok && item.type === 'agent' ? await resolveAgentModel(result.values.agent_model ?? '', savedAgentModel(iid)) : null
   const errors: FieldErrors | null = !result.ok
@@ -477,9 +490,11 @@ export async function updateItem(c: Context<AppEnv>) {
       ? { file: uploadError }
       : completionMessage
         ? { completion: completionMessage }
-        : agentModel && 'error' in agentModel
-          ? { agent_model: agentModel.error }
-          : null
+        : fileOpenMessage
+          ? { file_open: fileOpenMessage }
+          : agentModel && 'error' in agentModel
+            ? { agent_model: agentModel.error }
+            : null
   if (!result.ok || errors) {
     const values = {
       ...readItemInput(form),
@@ -524,6 +539,7 @@ export async function updateItem(c: Context<AppEnv>) {
       body: input.body,
       url: item.type === 'link' ? (input.url ?? '') : '',
       linkTarget: item.type === 'link' ? input.link_target : 'new',
+      fileOpen: item.type === 'file' ? input.file_open : 'default',
       hidden,
       completion,
       ...itemFileColumns(stored),
@@ -836,6 +852,7 @@ export async function showItem(c: Context<AppEnv>) {
       title: items.title,
       url: items.url,
       linkTarget: items.linkTarget,
+      fileOpen: items.fileOpen,
       fileName: items.fileName,
       fileType: items.fileType,
       hidden: items.hidden,
@@ -876,7 +893,7 @@ export async function showItem(c: Context<AppEnv>) {
     stage: codeItem.stage,
   }
   const textPreview =
-    item.type === 'file' && item.fileKey && item.fileSize && previewKind(item.fileType ?? '', item.fileName ?? '') === 'text'
+    item.type === 'file' && item.fileKey && item.fileSize && fileOpening(item).preview === 'text'
       ? await readTextPreview(item.fileKey)
       : null
 
@@ -951,17 +968,19 @@ export async function downloadFile(c: Context<AppEnv>) {
 
   const type = item.fileType ?? 'application/octet-stream'
   const filename = item.fileName ?? 'file'
-  if (c.req.query('open') === '1' && isHtmlFile(type, filename)) {
+  const opening = fileOpening(item)
+  if (c.req.query('open') === '1' && opening.html) {
     const res = await storage.serve(item.fileKey, { filename, contentType: 'text/html', inline: true, csp: HTML_PAGE_CSP })
     return res ?? c.notFound()
   }
-  const preview = c.req.query('inline') === '1' ? previewKind(type, filename) : null
+  const inline = c.req.query('inline') === '1' && !!opening.preview && opening.preview !== 'text'
+  if (!inline && !opening.download) return c.notFound()
   // PDF ビューアは sandbox CSP 下で表示されないため、sandbox は添付時のみ。
   // テキストをインラインで返さないのは、HTML や SVG として同一オリジンで描かせないため（プレビューはサーバーで読んで埋め込む）
   const res = await storage.serve(item.fileKey, {
     filename,
     contentType: type,
-    inline: !!preview && preview !== 'text',
+    inline,
     range: c.req.header('range'),
   })
   return res ?? c.notFound()

@@ -28,7 +28,7 @@ import type { SurveyAnswer, SurveyQuestion } from '../features/survey/survey'
 import { DEFAULT_THEME, THEMES } from '../features/theme/theme'
 import type { RunResult } from '../features/code/sandbox'
 import { USER_BATCH_KINDS } from '../features/admin/user-batch'
-import { COMPLETIONS, LOG_KINDS, MANAGED_ROLES } from './types'
+import { COMPLETIONS, FILE_OPENS, LOG_KINDS, MANAGED_ROLES } from './types'
 
 const now = sql`(unixepoch())`
 
@@ -199,6 +199,7 @@ export const items = sqliteTable(
     linkTarget: text('link_target', { enum: ['new', 'same', 'embed'] })
       .notNull()
       .default('new'),
+    fileOpen: text('file_open', { enum: FILE_OPENS }).notNull().default('default'),
     fileKey: text('file_key'),
     fileName: text('file_name'),
     fileSize: integer('file_size'),
@@ -223,6 +224,7 @@ export const items = sqliteTable(
     ),
     check('items_completion', sql`${t.completion} IN ('none', 'manual', 'view', 'play', 'clear', 'pass', 'answer')`),
     check('items_link_target', sql`${t.linkTarget} IN ('new', 'same', 'embed')`),
+    check('items_file_open', sql`${t.fileOpen} IN ('default', 'open', 'download')`),
   ],
 )
 
