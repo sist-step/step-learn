@@ -21,7 +21,11 @@ export type ClientView = { kind: ClientKind; name: string; host: string | null }
 const clientTitle = ({ kind, name }: ClientView) => (kind === 'local' && name ? `${name}（${KIND_LABELS.local}）` : KIND_LABELS[kind])
 
 /** MCP で許可すること。ツールを足したらここにも足す */
-const PERMISSIONS = ['STEP Docs（STEP の活動のマニュアル）を検索して読む']
+const PERMISSIONS = [
+  '管理しているコースの内容を読む',
+  'セクションとアイテムを追加・変更・並べ替えし、学生への表示を切り替える（STEP Learn の画面では確認を出しません）',
+  'STEP Docs（STEP の活動のマニュアル）を検索して読む',
+]
 
 /** 同意の画面で送り直す、認可の要求の値 */
 export type AuthorizeFields = {
@@ -105,7 +109,10 @@ const SETUP_STEPS = [
 export const AppsPage = ({ mcpUrl, grants }: { mcpUrl: string; grants: GrantRow[] }) => (
   <AppShell>
     <Styles use={['/src/features/mcp/mcp.css']} />
-    <PageHeader title="AI アプリとの接続" description="Claude や ChatGPT などの AI アプリから、STEP Learn の情報を使えるようにします。" />
+    <PageHeader
+      title="AI アプリとの接続"
+      description="Claude や ChatGPT などの AI アプリから、管理しているコースの内容を読んだり、変えたりできるようにします。"
+    />
     <div class="mcp-layout">
       <Card
         heading="接続の URL"

@@ -10,6 +10,7 @@ import {
   defineTool,
   inCourse,
   inItem,
+  narrowTool,
   describedString,
   failure,
   fileChange,
@@ -217,7 +218,7 @@ export const readMoodleItemFile: AiFileReader = async (c, itemId, courseId) => {
 
 const createSection = defineConfirmTool(
   'create_section',
-  'コースの末尾にセクションを追加する。学生には非表示の状態で作られる。利用者が確認カードで承認してから実行される。',
+  'コースの末尾にセクションを追加する。学生には非表示の状態で作られる。',
   z.object({
     course_id: id('コースの ID'),
     title: describedString('セクション名', 120, 1),
@@ -302,9 +303,12 @@ async function checkNewItem(c: AiToolContext, args: z.output<typeof createItemAr
   return { loaded, section, title, url, language, upload }
 }
 
+const createItemDescription = (file: string) =>
+  `セクションの末尾にアイテムを追加する。作れるのはリンク（Moodle の URL の活動）・${file}コーディング問題（学生がブラウザでコードを書いて提出し、AI が制約ごとに判定する課題）。学生には非表示の状態で作られる。`
+
 const createItem = defineConfirmTool(
   'create_item',
-  'セクションの末尾にアイテムを追加する。作れるのはリンク（Moodle の URL の活動）・ファイル（Moodle のファイルの活動。request_file で受け取ったもの）・コーディング問題（学生がブラウザでコードを書いて提出し、AI が制約ごとに判定する課題）。学生には非表示の状態で作られる。利用者が確認カードで承認してから実行される。',
+  createItemDescription('ファイル（Moodle のファイルの活動。request_file で受け取ったもの）・'),
   createItemArgs,
   async (c, args) => {
     const checked = await checkNewItem(c, args)
@@ -379,7 +383,7 @@ const itemsIn = (loaded: LoadedCourse, sectionId: number) => loaded.items.filter
 
 const reorderSections = defineConfirmTool(
   'reorder_sections',
-  'コースのセクションを並べ替える。section_ids には、一般（general）を除くすべてのセクションの ID を新しい順に並べる。一般はいつも先頭にある。利用者が確認カードで承認してから実行される。',
+  'コースのセクションを並べ替える。section_ids には、一般（general）を除くすべてのセクションの ID を新しい順に並べる。一般はいつも先頭にある。',
   z.object({
     course_id: id('コースの ID'),
     section_ids: z.array(id('セクションの ID')).check(z.describe('一般を除くすべてのセクションの ID を新しい順に')),
@@ -414,7 +418,7 @@ const reorderSections = defineConfirmTool(
 
 const reorderItems = defineConfirmTool(
   'reorder_items',
-  'セクションの中のアイテムを並べ替える。item_ids には、そのセクションのすべてのアイテムの ID を新しい順に並べる。別のセクションへ移すときは update_item を使う。利用者が確認カードで承認してから実行される。',
+  'セクションの中のアイテムを並べ替える。item_ids には、そのセクションのすべてのアイテムの ID を新しい順に並べる。別のセクションへ移すときは update_item を使う。',
   z.object({
     course_id: id('コースの ID'),
     section_id: id('セクションの ID'),
@@ -456,7 +460,7 @@ async function sectionOf(c: AiToolContext, courseId: number, sectionId: number, 
 
 const updateSection = defineConfirmTool(
   'update_section',
-  'セクションの名前や説明を変える。利用者が確認カードで承認してから実行される。変えない欄は省く。',
+  'セクションの名前や説明を変える。変えない欄は省く。',
   z.object({
     course_id: id('コースの ID'),
     section_id: id('セクションの ID'),
@@ -570,9 +574,12 @@ function itemChanges(loaded: LoadedCourse, item: MItem, args: UpdateItemArgs, up
   ]
 }
 
+const updateItemDescription = (file: string) =>
+  `リンクのタイトル・URL・開き方・セクション、ファイルのタイトル・セクション${file}、コーディング問題のタイトル・問題文・最初のコード・制約・補足を変える。変えない欄は省く。`
+
 const updateItem = defineConfirmTool(
   'update_item',
-  'リンクのタイトル・URL・開き方・セクション、ファイルのタイトル・セクション・ファイル、コーディング問題のタイトル・問題文・最初のコード・制約・補足を変える。利用者が確認カードで承認してから実行される。変えない欄は省く。',
+  updateItemDescription('・ファイル'),
   updateItemArgs,
   async (c, args) => {
     const found = await courseOfItem(c, args.item_id, args.course_id)
@@ -671,7 +678,7 @@ async function visibilityTarget(
 
 const setVisibility = defineConfirmTool(
   'set_visibility',
-  'セクションかアイテムを、学生に表示するか非表示にするかを切り替える。利用者が確認カードで承認してから実行される。一般のセクションは切り替えられない。',
+  'セクションかアイテムを、学生に表示するか非表示にするかを切り替える。一般のセクションは切り替えられない。',
   z.object({
     course_id: id('コースの ID'),
     target: z.enum(VISIBILITY_TARGETS).check(z.describe('section: セクション / item: アイテム')),
@@ -712,3 +719,20 @@ export const MOODLE_AI_TOOLS: readonly AiAgentTool[] = [
   updateItem,
   setVisibility,
 ]
+
+const WITHOUT_FILE = new Map<AiAgentTool, AiAgentTool>([
+  [
+    createItem,
+    narrowTool(
+      createItem,
+      createItemDescription(''),
+      z.extend(z.omit(createItemArgs, { file_id: true }), {
+        type: z.enum(['link', 'code']).check(z.describe('link: リンク / code: コーディング問題')),
+      }),
+    ),
+  ],
+  [updateItem, narrowTool(updateItem, updateItemDescription(''), z.omit(updateItemArgs, { file_id: true }))],
+])
+
+/** ファイルを受け取れない MCP で出すツール。MOODLE_AI_TOOLS から、ファイルを置く・差し替える引数を除いたもの */
+export const MOODLE_AI_TOOLS_WITHOUT_FILES: readonly AiAgentTool[] = MOODLE_AI_TOOLS.map((tool) => WITHOUT_FILE.get(tool) ?? tool)

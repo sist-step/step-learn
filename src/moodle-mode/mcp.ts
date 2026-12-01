@@ -1,9 +1,10 @@
 import { eq } from 'drizzle-orm'
 import type { Context } from 'hono'
-import { docsMcpTools } from '../features/mcp/mcp'
+import { courseMcpTools, docsMcpTools } from '../features/mcp/mcp'
 import { createOAuthStore } from '../features/mcp/oauth'
 import type { McpBackend } from '../features/mcp/handlers'
 import { isMoodleAiTeacher } from './ai-assistant'
+import { MOODLE_AI_TOOLS_WITHOUT_FILES } from './ai-tools'
 import { aiLedger } from './ai-usage'
 import { storedToken, toUser, type MoodleEnv } from './auth'
 import { isTokenError } from './client'
@@ -35,5 +36,11 @@ export const mcpBackend: McpBackend = {
       throw e
     }
   },
-  tools: docsMcpTools(aiLedger),
+  tools: [...courseMcpTools(MOODLE_AI_TOOLS_WITHOUT_FILES), ...docsMcpTools(aiLedger)],
+  abilities: [
+    '利用者が管理しているコースの内容を読めます（list_courses・get_course・get_item）。教材は Moodle にあり、Moodle の活動（課題・小テストなど）は名前と種類だけが分かります。',
+    'セクションとアイテム（リンク・コーディング問題）を追加できます。追加したものは学生に非表示の状態で作られるので、そのことを伝えてください。',
+    '並べ替え、既存の内容の変更（update_section・update_item）、学生への表示・非表示の切り替え（set_visibility）もできます。STEP Learn の画面では確認を出さず、呼ぶとすぐに実行されます。変えられるアイテムはリンク・ファイル・コーディング問題だけです。',
+    '削除、ファイルの追加と差し替え、Moodle の活動の中身、アクセス制限、参加者、成績や提出物、コースの設定は扱えません。頼まれたら、できないことを伝え、STEP Learn か Moodle の画面で行うよう案内してください。',
+  ],
 }

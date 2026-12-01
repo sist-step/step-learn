@@ -24,14 +24,18 @@ export type AiChange = { label: string; before: string; after: string; long?: bo
 /** snapshot は提案したときの値。実行するときに今の値と比べ、そのあいだに変わっていたら実行しない */
 type AiProposal = { title: string; changes: AiChange[]; snapshot: unknown }
 
-export type AiAgentTool =
-  | { kind: 'run'; tool: AiTool; run: (c: AiToolContext, args: unknown) => Promise<AiToolResult> }
-  | {
-      kind: 'confirm'
-      tool: AiTool
-      propose: (c: AiToolContext, args: unknown) => Promise<AiProposal | AiToolResult>
-      apply: (c: AiToolContext, args: unknown, snapshot: unknown) => Promise<AiToolResult>
-    }
+export type AiRunTool = { kind: 'run'; tool: AiTool; run: (c: AiToolContext, args: unknown) => Promise<AiToolResult> }
+
+type AiConfirmTool = {
+  kind: 'confirm'
+  tool: AiTool
+  /** 確認カードのことを書いていない定義。確認カードを出さずに実行する MCP で出す */
+  plain: AiTool
+  propose: (c: AiToolContext, args: unknown) => Promise<AiProposal | AiToolResult>
+  apply: (c: AiToolContext, args: unknown, snapshot: unknown) => Promise<AiToolResult>
+}
+
+export type AiAgentTool = AiRunTool | AiConfirmTool
 
 /** request_file で受け取ったファイルの置き場所（通常モードは features/ai/ai-uploads.ts、Moodle モードは moodle-mode/ai-uploads.ts）。receive は AI に渡す file_id を返す */
 export type AiFileStore = { receive: (c: AiToolContext, file: File) => Promise<number> }
@@ -151,17 +155,21 @@ export function defineTool<S extends z.ZodMiniObject>(
   }
 }
 
-/** 利用者が確認カードで承認してから実行するツール（既存の内容の変更・表示の切り替え） */
+const CONFIRM_NOTE = '利用者が確認カードで承認してから実行される。'
+
+/** 利用者が確認カードで承認してから実行するツール（追加・並べ替え・既存の内容の変更・表示の切り替え）。description には確認カードのことを書かない */
 export function defineConfirmTool<S extends z.ZodMiniObject>(
   name: string,
   description: string,
   schema: S,
   propose: (c: AiToolContext, args: z.output<S>) => AiProposal | AiToolResult | Promise<AiProposal | AiToolResult>,
   apply: (c: AiToolContext, args: z.output<S>, snapshot: unknown) => AiToolResult | Promise<AiToolResult>,
-): AiAgentTool {
+): AiConfirmTool {
+  const plain = toolOf(name, description, schema)
   return {
     kind: 'confirm',
-    tool: toolOf(name, description, schema),
+    tool: { ...plain, description: `${description}${CONFIRM_NOTE}` },
+    plain,
     propose: async (c, raw) => {
       const parsed = parse(schema, raw)
       return parsed.success ? propose(c, parsed.data) : badArgs(name)
@@ -169,6 +177,26 @@ export function defineConfirmTool<S extends z.ZodMiniObject>(
     apply: async (c, raw, snapshot) => {
       const parsed = parse(schema, raw)
       return parsed.success ? apply(c, parsed.data, snapshot) : badArgs(name)
+    },
+  }
+}
+
+// 引数を除いた定義だけを作り直さないのは、定義にない引数を渡されたときに、元のツールがそれを受け取ってしまうため
+/** tool の引数を schema（tool の引数の一部）に絞ったツール。ファイルを受け取れない MCP で、ファイルの引数を除くのに使う */
+export function narrowTool<S extends z.ZodMiniObject>(tool: AiConfirmTool, description: string, schema: S): AiConfirmTool {
+  const { name } = tool.tool
+  const plain = toolOf(name, description, schema)
+  return {
+    kind: 'confirm',
+    tool: { ...plain, description: `${description}${CONFIRM_NOTE}` },
+    plain,
+    propose: async (c, raw) => {
+      const parsed = parse(schema, raw)
+      return parsed.success ? tool.propose(c, parsed.data) : badArgs(name)
+    },
+    apply: async (c, raw, snapshot) => {
+      const parsed = parse(schema, raw)
+      return parsed.success ? tool.apply(c, parsed.data, snapshot) : badArgs(name)
     },
   }
 }

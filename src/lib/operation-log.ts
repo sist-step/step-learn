@@ -156,7 +156,26 @@ const RULES: Rule[] = [
   // Microsoft のサインイン画面へ移る操作を残さないのは、戻ってきたときのログイン・連携のほうを残すため
   skip('/auth/microsoft'),
   skip('/account/microsoft'),
+  // MCP の要求を URL で残さないのは、接続の準備や読むだけの呼び出しまで 1 件ずつ残るため。内容を変えたときだけ recordMcpChange で残す
+  skip('/mcp'),
 ]
+
+// URL で決めないのは、MCP のツールの呼び出しがすべて /mcp の 1 つの URL に届くため
+const MCP_LABELS: Record<string, string> = {
+  create_section: 'セクションを追加',
+  create_item: 'アイテムを追加',
+  reorder_sections: 'セクションを並べ替え',
+  reorder_items: 'アイテムを並べ替え',
+  update_section: 'セクションを編集',
+  update_item: 'アイテムを編集',
+  set_visibility: '表示を切り替え',
+}
+
+const MCP_RULES = new Map(
+  Object.entries(MCP_LABELS).map(([tool, label]) => [tool, rule('POST', '/mcp', `mcp.${tool}`, `AI アプリ（MCP）から${label}`, 'change')]),
+)
+
+const MCP_OTHER = rule('POST', '/mcp', 'mcp.other', 'AI アプリ（MCP）から内容を変更', 'change')
 
 // URL だけで決めないのは、Microsoft の戻り先がログインにも連携にも使う 1 つの URL のため
 const ALTERNATES = {
@@ -181,6 +200,7 @@ const RETIRED_LABELS = { register: '新規登録' }
 const ACTION_LABELS: Record<string, string> = Object.fromEntries([
   ...Object.entries(RETIRED_LABELS),
   ...RULES.filter((r) => r.kind).map((r) => [r.action, r.label]),
+  ...[...MCP_RULES.values(), MCP_OTHER].map((r) => [r.action, r.label]),
   [LOGIN_FAILED.action, LOGIN_FAILED.label],
   ...Object.entries(ALTERNATES).map(([action, { label }]) => [action, label]),
   [OTHER.action, OTHER.label],
@@ -309,6 +329,17 @@ export const operationLog = createMiddleware<AppEnv>(async (c, next) => {
   if (!failed && !c.var.logUserId && !c.var.user) return
   record(c, match, c.req.path, target, failed)
 })
+
+/** MCP のツールがコースの内容を変えたときに features/mcp が残す。touched は変えたもので、アイテム・セクション・コースの順に、あるものの名前を対象にする */
+export function recordMcpChange(c: Context<AppEnv>, tool: string, touched: { course: number; section?: number; item?: number }) {
+  const target: Target = touched.item ? 'item' : touched.section ? 'section' : 'course'
+  const match: Match = {
+    rule: { ...(MCP_RULES.get(tool) ?? MCP_OTHER), target },
+    kind: 'change',
+    params: { id: touched.course, sid: touched.section, iid: touched.item },
+  }
+  record(c, match, c.req.path, describe(match))
+}
 
 /** 先読みしておいた画面を開いたときに client.ts が送る。先読みの要求は operationLog が数えないため */
 export function recordPrefetchedView(c: Context<AppEnv>, path: string) {
