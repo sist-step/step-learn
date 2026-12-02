@@ -1,14 +1,7 @@
 // 通常モードと Moodle モードの両方が読み込むので、DB を開くモジュールを import しない
 import type { PresentationState } from './presentation'
+import { loadPdfjs } from '../../lib/pdfjs'
 import { presentationPageKey, storage, type ServeOptions } from '../../lib/storage'
-
-// 起動時に読み込まないのは、pdf.js が大きく、発表ファイルを使わないあいだもサーバーのメモリを使うため
-async function loadPdfjs() {
-  const [pdfjs, worker] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.mjs')])
-  // worker のファイルを pdf.js に探させないのは、サーバーのコードをバンドルしていて、node_modules の場所から読み込めないため
-  Object.assign(globalThis, { pdfjsWorker: worker })
-  return pdfjs
-}
 
 /** PDF を 1 ページずつのファイルに分けて保存し、分けたページ数を返す。読み取れない PDF は例外になる */
 export async function splitPresentationPdf(fileKey: string, data: Uint8Array, maxPages: number) {
