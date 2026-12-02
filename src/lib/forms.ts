@@ -594,6 +594,13 @@ const ids = () =>
 
 const viewed = z.object({ path: hidden(500) })
 
+const liveTab = z.object({
+  tab: z.pipe(hidden(64), z.string().check(z.minLength(1))),
+  path: hidden(500),
+  visible: flag(),
+  focused: flag(),
+})
+
 const next = z.object({ next: hidden(500) })
 
 const linkToken = z.object({ token: hidden(100) })
@@ -766,6 +773,7 @@ const FORMS = {
   aiMessage,
   agentKey,
   viewed,
+  liveTab,
   next,
   linkToken,
   move,

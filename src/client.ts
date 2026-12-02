@@ -18,6 +18,7 @@ import { aiDocked, aiHooks, initAiPanel, setAiOpen } from './features/ai/client'
 import { initAgentModelPickers } from './features/agent/client'
 import { initBulkPreview } from './features/admin/client'
 import { takeItemMotion } from './features/courses/client'
+import { initMcpLive } from './features/mcp/client'
 import { prepareTheme, startTheme, themePage } from './features/theme/client'
 import { initVideoPlayers } from './client/media'
 import { EASE_IN_OUT, arrivalScrollY, easeScrollTo, textStart, textStyle, type TextStyle } from './client/flight'
@@ -2131,6 +2132,7 @@ function initPage() {
   watchLive()
   initAuthArt()
   initAiPanel()
+  initMcpLive(showAiChange)
   spotArrival()
   themePage()
 }

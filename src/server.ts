@@ -6,6 +6,7 @@ import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { sql } from 'drizzle-orm'
 import { Hono } from 'hono'
+import { closeLiveStreams } from './features/mcp/mcp-live'
 import app from './index'
 import { config } from './lib/config'
 import { closeDatabases } from './lib/sqlite'
@@ -72,6 +73,7 @@ const shutdown = () => {
   // 接続を閉じる前に保存するのは、閉じたあとの保存は部屋ごとに切断の順で走り、終わる前に process.exit が来ることがあるため
   flushCollabRooms()
   setTimeout(exit, SHUTDOWN_DEADLINE)
+  closeLiveStreams()
   void presentationIo.close()
   void collabIo.close()
   void io.close(exit)

@@ -68,7 +68,11 @@ app.use(async (c, next) => {
   // 失敗しても要求ごと止めないのは、Moodle に一時的につながらないだけで、パネルのない画面は描けるため
   const allowed = user ? await canUseMoodleAi(c).catch(() => false) : false
   if (user && allowed) c.set('aiPanel', () => aiHandlers.renderPanel(user))
-  if (user && c.req.method === 'GET') c.set('mcpApps', await isMoodleAiTeacher(c).catch(() => false))
+  if (user && c.req.method === 'GET') {
+    const mcpApps = await isMoodleAiTeacher(c).catch(() => false)
+    c.set('mcpApps', mcpApps)
+    c.set('mcpLive', mcpApps && mcpBackend.store.hasGrant(user.id))
+  }
   await next()
 })
 
