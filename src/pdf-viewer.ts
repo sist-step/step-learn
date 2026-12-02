@@ -22,7 +22,7 @@ import {
   type PresentationView,
 } from './features/presentation/presentation'
 import { getSetting, setSetting } from './lib/settings'
-import { fetchJson } from './client/dom'
+import { fetchJson, reducedMotion } from './client/dom'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -34,6 +34,8 @@ const MAX_ZOOM = ZOOM_STEPS.at(-1)!
 const MAX_AUTO_ZOOM = 1.25
 const MAX_CANVAS_PIXELS = 16_777_216
 const PAGE_REQUESTS = 6
+const KEY_SCROLL_STEP = 40
+const EDITING = 'input, textarea, select, [contenteditable]'
 
 type Zoom = number | 'auto' | 'width'
 
@@ -485,9 +487,16 @@ function createViewer(root: HTMLElement, { source, limit = Infinity, errorText }
         thumbsEl.scrollTop = top + height + margin - thumbsEl.clientHeight
     }
 
-    function goTo(n: number) {
+    let keyScrollTop: number | null = null
+    let keyScrollTimer = 0
+
+    function goTo(n: number, align: 'top' | 'center' = 'top') {
       const v = views[Math.min(views.length, Math.max(1, n)) - 1]
-      pagesEl.scrollTo({ top: v.el.offsetTop - parseFloat(getComputedStyle(pagesEl).paddingTop) })
+      const top = v.el.offsetTop - parseFloat(getComputedStyle(pagesEl).paddingTop)
+      // 画面より高いページを真ん中に寄せないのは、ページの上が切れて見えなくなるため
+      const center = Math.min(top, v.el.offsetTop + (v.el.offsetHeight - pagesEl.clientHeight) / 2)
+      keyScrollTop = null
+      pagesEl.scrollTo({ top: align === 'center' ? center : top })
       jumped = { page: v.n, scrollTop: pagesEl.scrollTop }
       lastPage = v.n
       pageInput.value = String(v.n)
@@ -495,8 +504,8 @@ function createViewer(root: HTMLElement, { source, limit = Infinity, errorText }
     }
 
     /** ボタンやページ番号の入力など、利用者の操作でページを移る */
-    function moveTo(n: number) {
-      goTo(n)
+    function moveTo(n: number, align: 'top' | 'center' = 'top') {
+      goTo(n, align)
       moveListener?.(lastPage)
     }
 
@@ -592,6 +601,46 @@ function createViewer(root: HTMLElement, { source, limit = Infinity, errorText }
         if (!next) return
         next.thumb.el.focus({ preventScroll: true })
         moveTo(next.n)
+      },
+      { signal },
+    )
+
+    // 上下の矢印をブラウザに任せないのは、PDF の外にフォーカスがあると、PDF ではなく画面のほうがスクロールするため
+    // 今の位置ではなく前の行き先から進めるのは、押し続けたときに滑らかなスクロールが終わる前に次が来て、ブラウザより遅くなるため
+    function scrollByKey(dy: number) {
+      const from = keyScrollTop ?? pagesEl.scrollTop
+      const to = Math.min(pagesEl.scrollHeight - pagesEl.clientHeight, Math.max(0, from + dy))
+      if (to === from) return false
+      keyScrollTop = to
+      clearTimeout(keyScrollTimer)
+      keyScrollTimer = window.setTimeout(() => (keyScrollTop = null), 300)
+      pagesEl.scrollTo({ top: to, behavior: reducedMotion() ? 'instant' : 'smooth' })
+      return true
+    }
+
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        const target = e.target as Element
+        if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+        if ((target !== document.body && !root.contains(target)) || target.matches(EDITING) || !root.checkVisibility()) return
+        switch (e.key) {
+          case 'ArrowUp':
+          case 'ArrowDown':
+            // 画面がスクロールしているときと PDF の端で PDF を動かさないのは、ブラウザと同じく本文のほうをスクロールさせるため
+            if (root.hasAttribute('data-page-scrolled') || !scrollByKey(e.key === 'ArrowUp' ? -KEY_SCROLL_STEP : KEY_SCROLL_STEP)) return
+            break
+          case 'ArrowLeft':
+          case 'ArrowRight': {
+            const next = currentPage() + (e.key === 'ArrowLeft' ? -1 : 1)
+            // 最初と最後のページで端のページに移り直さないのは、画面より高いページを読んでいる途中で上端に戻されるため
+            if (next >= 1 && next <= views.length) moveTo(next, 'center')
+            break
+          }
+          default:
+            return
+        }
+        e.preventDefault()
       },
       { signal },
     )
