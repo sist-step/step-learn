@@ -25,6 +25,7 @@ import { completions, courses, enrollments, items, sections } from '../../lib/sc
 import { isSharing } from '../screen/screen-share'
 import { deleteCourseFiles, deleteKeys, inBackground } from '../../lib/storage'
 import type { AppEnv, Course } from '../../lib/types'
+import { itemPeriods } from './course-periods'
 import { CoursePage, CoursesPage, SettingsPage, type ItemLite } from './views'
 
 const courseFormValues = (form: Form): CourseFormValues => ({
@@ -166,6 +167,8 @@ export async function show(c: Context<AppEnv>) {
       codeLanguages={availableCodeLanguages}
       availability={courseAvailability(user, access)}
       folders={folders}
+      periods={itemPeriods(id)}
+      now={Math.floor(Date.now() / 1000)}
     />,
     {
       title: access.course.title,

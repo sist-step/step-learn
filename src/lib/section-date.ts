@@ -50,4 +50,15 @@ export function findLessons(sections: { id: number; title: string }[], now = new
   return lessons
 }
 
+/** 日付が「前回」より前のセクションの ID。前回の回がなければ空 */
+export function olderLessonIds(sections: { id: number; title: string }[], now = new Date()) {
+  const today = todayOf(now).day
+  const days = sections.flatMap((s) => {
+    const day = sectionDay(s.title, now)
+    return day == null ? [] : [{ id: s.id, day }]
+  })
+  const prev = Math.max(...days.filter((d) => d.day < today).map((d) => d.day))
+  return new Set(days.filter((d) => d.day < prev).map((d) => d.id))
+}
+
 export const lessonWhen = (lessons: Lessons, id: number) => Object.values(lessons).find((l) => l.id === id)?.when
