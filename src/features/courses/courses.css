@@ -313,7 +313,9 @@
 .item-form[data-kind='survey'] [data-kind-summary='survey'],
 .item-form[data-kind='collab'] [data-kind-summary='collab'],
 .item-form[data-kind='bundle'] [data-kind-summary='bundle'],
-.item-form[data-kind='agent'] [data-kind-summary='agent'] { display: flex; }
+.item-form[data-kind='agent'] [data-kind-summary='agent'],
+.item-form[data-kind='publication'] [data-kind-summary='publication'],
+.item-form[data-kind='folder'] [data-kind-summary='folder'] { display: flex; }
 .kind-summary > .btn { flex: none; margin-left: auto; }
 /* 切り替え中にボタンの幅を残さないのは、カードの大きさから伸びはじめるときに文字が折り返して見えるため */
 .item-steps.is-switching .kind-summary { position: relative; }
