@@ -89,6 +89,60 @@
 :root:not([data-edit-mode]) .edit-only,
 :root[data-edit-mode] .view-only { display: none; }
 
+/* ===== セクションの目次（スクロールするとヘッダーの下に張り付く。今いるセクションの強調は client.ts の data-toc） */
+/* 左右の空きに縦に置かないのは、空きをマスコットが歩く場所として空けておくため */
+.section-nav {
+  position: sticky;
+  top: calc(var(--topbar-h) + 8px);
+  z-index: 9;
+  display: flex;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  margin: -8px 0 16px;
+  padding: 4px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--glass-raised);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-sm);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.section-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  max-width: 11em;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.section-nav-link > .icon { flex: none; margin-left: -2px; color: var(--success-text); }
+.section-nav-link:not(.is-complete) > :is(.icon, .section-nav-done) { display: none; }
+.section-nav-link.active { background: var(--c-soft); color: var(--c-ink); font-weight: 600; }
+.section-nav-link.is-today { background: var(--c-deep, var(--accent)); color: var(--c-on, var(--on-strong)); font-weight: 600; }
+.section-nav-link.is-today > .icon { color: inherit; }
+.section-nav-link.is-today.active { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--c-deep, var(--accent)); }
+.section-nav-when { font-size: var(--fs-xs); opacity: 0.85; }
+.section-nav-link:focus-visible { outline-offset: -2px; }
+html:has(.section-nav) { scroll-padding-top: calc(var(--topbar-h) + 64px); }
+@media (hover: hover) {
+  .section-nav-link:hover { background: var(--glass-hover); color: var(--text); text-decoration: none; }
+  .section-nav-link.active:hover { background: var(--c-soft); color: var(--c-ink); }
+  .section-nav-link.is-today:hover { background: var(--c-deep, var(--accent)); color: var(--c-on, var(--on-strong)); }
+}
+@media (max-width: 640px), (pointer: coarse) {
+  .section-nav-link { height: var(--tap); padding: 0 14px; }
+  html:has(.section-nav) { scroll-padding-top: calc(var(--topbar-h) + 76px); }
+}
+
 .sections { display: flex; flex-direction: column; gap: 12px; }
 .section-card {
   position: relative;
@@ -129,7 +183,9 @@
   font-variant-numeric: tabular-nums;
 }
 .section-title-wrap { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.35; }
-.section-title { font-weight: 650; font-size: var(--fs-md); word-break: auto-phrase; overflow-wrap: anywhere; transition: color 0.15s; }
+.section-card:not(.is-complete) > .section-head > .section-complete { display: none; }
+/* 見出しの既定の行間・字詰めを引き継がないのは、Moodle モードの span の見出しと同じ見た目に保つため */
+.section-title { font-weight: 650; font-size: var(--fs-md); line-height: inherit; letter-spacing: inherit; font-feature-settings: inherit; text-wrap: inherit; word-break: auto-phrase; overflow-wrap: anywhere; transition: color 0.15s; }
 .section-caret { flex: none; color: var(--muted); transition: transform 0.2s var(--ease); }
 .section-title-flight { position: fixed; z-index: 50; translate: 0 -50%; line-height: 1.35; white-space: nowrap; pointer-events: none; }
 .section-card:not([open]) .section-caret { transform: rotate(-90deg); }
@@ -169,6 +225,7 @@
 .item-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
 .item-title { font-weight: 500; font-size: var(--fs-base); word-break: auto-phrase; overflow-wrap: anywhere; transition: color 0.15s; }
 .item-meta { font-size: var(--fs-xs); color: var(--muted); }
+.item-period.is-soon { color: var(--warning-text); font-weight: 600; }
 .item-ext { color: var(--muted); margin-left: auto; transition: color 0.15s; }
 .item-row.is-done .item-title { color: var(--muted); }
 @media (hover: hover) {
@@ -313,7 +370,9 @@
 .item-form[data-kind='survey'] [data-kind-summary='survey'],
 .item-form[data-kind='collab'] [data-kind-summary='collab'],
 .item-form[data-kind='bundle'] [data-kind-summary='bundle'],
-.item-form[data-kind='agent'] [data-kind-summary='agent'] { display: flex; }
+.item-form[data-kind='agent'] [data-kind-summary='agent'],
+.item-form[data-kind='publication'] [data-kind-summary='publication'],
+.item-form[data-kind='folder'] [data-kind-summary='folder'] { display: flex; }
 .kind-summary > .btn { flex: none; margin-left: auto; }
 /* 切り替え中にボタンの幅を残さないのは、カードの大きさから伸びはじめるときに文字が折り返して見えるため */
 .item-steps.is-switching .kind-summary { position: relative; }

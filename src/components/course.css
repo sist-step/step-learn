@@ -46,7 +46,8 @@
   border-radius: var(--radius-lg);
   background: var(--surface-2);
 }
-div.course-hero-cover { background: linear-gradient(150deg, var(--c2), var(--c1)); }
+/* 画像がないときも帯をなくさないのは、コースの色とアイコンの重なりでコースを見分けられ、マスコットが立つ足場にもなっているため。画像と同じ高さにしないのは、色だけの帯で教材が画面の半分より下に押し出されるため */
+div.course-hero-cover { height: clamp(64px, 6vw, 80px); background: linear-gradient(150deg, var(--c2), var(--c1)); }
 .course-hero-mono {
   display: grid;
   place-items: center;
@@ -92,6 +93,7 @@ div.course-hero-cover { background: linear-gradient(150deg, var(--c2), var(--c1)
 }
 @media (max-width: 640px) {
   .course-hero-cover { height: 80px; }
+  div.course-hero-cover { height: 48px; }
   .course-hero { margin-top: 10px; gap: 12px; }
   .course-hero-mono { min-width: 48px; height: 48px; margin-top: -26px; margin-left: 12px; border-radius: 13px; box-shadow: 0 0 0 3px var(--bg), var(--shadow-sm); }
   .course-hero-body { flex-basis: calc(100% - 80px); padding-top: 6px; }

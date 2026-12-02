@@ -8,8 +8,8 @@ import { session } from './lib/auth'
 import { AGENT_BODY_LIMIT } from './features/agent/agent'
 import { SYNC_BODY_LIMIT } from './features/bundle/bundle-sync'
 import { isAiTeacher } from './features/ai/ai-usage'
-import { touchCourse } from './lib/courses'
-import { csrfGuard, flashMiddleware, limitBody, readFields } from './lib/http'
+import { homePath, touchCourse } from './lib/courses'
+import { csrfGuard, flashMiddleware, limitBody, readFields, redirectWith } from './lib/http'
 import { operationLog, recordPrefetchedView } from './lib/operation-log'
 import { FILE_TOO_LARGE, MAX_FILE_SIZE } from './lib/storage'
 import type { AppEnv } from './lib/types'
@@ -90,7 +90,12 @@ app.post('/views', async (c) => {
   return c.body(null, 204)
 })
 
-app.get('/', (c) => c.redirect(c.var.user ? '/dashboard' : '/login'))
+app.get('/', (c) => {
+  const to = c.var.user ? homePath(c.var.user) : '/login'
+  // そのまま転送しないのは、ログインのあとのトーストがこの要求で読み捨てられ、行き先の画面に出なくなるため
+  const flash = c.var.flash
+  return flash ? redirectWith(c, to, flash.message, flash.type) : c.redirect(to)
+})
 
 app.route('/', auth)
 app.route('/', mcp)
