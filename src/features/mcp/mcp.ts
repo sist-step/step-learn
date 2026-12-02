@@ -11,6 +11,7 @@ import {
   type AiTouched,
 } from '../ai/ai-tool-kit'
 import { parseJson } from '../../lib/json'
+import { notifyLiveChange } from './mcp-live'
 
 /** ツールがすること。read は読むだけ、add は足すだけ、change は今ある内容を書き換える */
 type McpEffect = 'read' | 'add' | 'change'
@@ -27,7 +28,7 @@ export const docsMcpTools = (ledger: Parameters<typeof docsTools>[0]): McpTool[]
   )
 
 const COURSE_TOOLS: Record<string, { title: string; effect: McpEffect }> = {
-  get_current_context: { title: '最近開いた画面を確かめる', effect: 'read' },
+  get_current_context: { title: '見ている画面を確かめる', effect: 'read' },
   list_courses: { title: 'コースの一覧を見る', effect: 'read' },
   get_course: { title: 'コースの構成を読む', effect: 'read' },
   get_item: { title: 'アイテムの中身を読む', effect: 'read' },
@@ -121,6 +122,7 @@ export function serveMcp(c: AiToolContext, { tools, instructions, origin, onChan
         const touched = result.isError ? undefined : result.touched
         if (!touched) return withImages(textResult(result.content, result.isError), result.files)
         onChange?.(c, params.name, touched)
+        notifyLiveChange(c.var.user!.id, touched)
         return textResult(withUrl(result.content, `${origin}${touched.href}`))
       })
       return server

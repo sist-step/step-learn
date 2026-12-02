@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, ne, notInArray, or, sql, type SQLWrapper } fr
 import { alias } from 'drizzle-orm/sqlite-core'
 import type { Context } from 'hono'
 import type { AppEnv, Course, CourseRole, User } from './types'
+import { isInPeriod } from './course-period'
 import { db } from './db'
 import { intParam } from './http'
 import { completions, courses, enrollments, items, sections, users } from './schema'
@@ -36,6 +37,21 @@ export async function getCourseAccessFor(user: User, courseId: number): Promise<
   // 参加していないコースは存在しないものとして扱う
   if (!canManage && !row.role) return null
   return { course: row.course, role: row.role, canManage }
+}
+
+/** ログインした直後と「/」で開く画面。進行中のコースが 1 つだけで、そこに学生として参加している学生は、そのコースのページ */
+export function homePath(user: User) {
+  if (user.role !== 'student') return '/dashboard'
+  const mine = db
+    .select({ id: courses.id, role: enrollments.role, startAt: courses.startAt, endAt: courses.endAt })
+    .from(enrollments)
+    .innerJoin(courses, eq(courses.id, enrollments.courseId))
+    .where(eq(enrollments.userId, user.id))
+    .limit(200)
+    .all()
+    .filter((course) => isInPeriod(course))
+  const [only] = mine
+  return mine.length === 1 && only?.role === 'student' ? `/courses/${only.id}` : '/dashboard'
 }
 
 /** 学生に非表示のセクションと、非表示のセクションに入っているサブセクションの ID */

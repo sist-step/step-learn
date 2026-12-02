@@ -3,8 +3,10 @@ import { cors } from 'hono/cors'
 import * as z from 'zod/mini'
 import { DOCS_ABILITIES } from '../ai/ai-docs'
 import { config } from '../../lib/config'
-import { clientIp, intParam, readForm, redirectWith } from '../../lib/http'
+import { validate } from '../../lib/forms'
+import { clientIp, intParam, readFields, readForm, redirectWith } from '../../lib/http'
 import { serveMcp, type McpServeOptions, type McpTool } from './mcp'
+import { openLiveStream, updateLiveTab, type LiveTabState } from './mcp-live'
 import { clientKind, isCodeChallenge, isFailure, matchesRedirectUri, registrationSchema, type OAuthFailure, type OAuthStore } from './oauth'
 import { rateLimiter } from '../../lib/rate-limit'
 import type { AppEnv } from '../../lib/types'
@@ -36,6 +38,7 @@ const instructionsOf = (abilities: readonly string[]) =>
     'STEP Learn（STEP の学習管理システム）の MCP サーバーです。利用者は STEP の教師で、ツールはその教師として動きます。',
     ...[
       ...abilities,
+      '利用者は STEP Learn の画面を AI アプリの横に並べて使っていることがあります。依頼がどのコース・アイテムのことか書かれていないとき（「この」「ここ」「いまのページ」なども）は、まず get_current_context を呼んでください。viewing があれば利用者はその画面を見ているので、確かめずにそれを対象にし、返事の中で名前を出してください。viewing がなければ、other_tabs や recent から候補を名前で示して確かめ、それもなければどのコースか尋ねてください。',
       '内容を変えるツールを呼ぶ前に、どのコースの何をどう変えるかを利用者に伝えてください。頼まれていない変更はしないでください。',
       '書き換えるときは、先に get_item などで今の内容を読み、変える欄だけを全文で渡してください。',
       'ファイルのアイテムが PDF か画像なら、read_file で中身を読めます。PDF は文字だけで、図や写真は見えません。資料の内容について答えるときや、資料をもとに問題やページを作るときは、読んでから答えてください。',
@@ -190,6 +193,12 @@ function unauthorized(c: C, error?: 'invalid_token') {
   return c.json({ error: error ?? 'unauthorized', error_description: '認証が必要です。' }, 401, { 'WWW-Authenticate': `Bearer ${params}` })
 }
 
+const toLiveState = ({ visible, focused, ...rest }: { tab: string; path: string; visible: number; focused: number }): LiveTabState => ({
+  ...rest,
+  visible: visible === 1,
+  focused: focused === 1,
+})
+
 const tokenSchema = z.object({
   grant_type: z.string(),
   client_id: z.string().check(z.minLength(1), z.maxLength(2000)),
@@ -313,6 +322,21 @@ export function createMcpHandlers(backend: McpBackend) {
     return c.render(<AppsPage mcpUrl={resourceOf(c)} grants={grants} />, { title: 'AI アプリとの接続' })
   }
 
+  // 教師なら誰でも受け付けないのは、AI アプリと接続していない人の開いている画面まで、サーバーが覚えることになるため
+  async function live(c: C) {
+    const user = c.var.user
+    const state = validate('liveTab', c.req.query())
+    if (!user || !state.ok || !store.hasGrant(user.id) || !(await backend.canUse(c))) return c.notFound()
+    return openLiveStream(c, user.id, toLiveState(state.values))
+  }
+
+  async function updateLive(c: C) {
+    const user = c.var.user
+    const state = await readFields(c, 'liveTab')
+    if (!user || !state) return c.notFound()
+    return updateLiveTab(user.id, toLiveState(state)) ? c.body(null, 204) : c.notFound()
+  }
+
   async function revoke(c: C) {
     const user = c.var.user
     const id = intParam(c, 'gid')
@@ -329,6 +353,8 @@ export function createMcpHandlers(backend: McpBackend) {
     token,
     mcp,
     apps,
+    live,
+    updateLive,
     revoke,
   }
 }
@@ -356,6 +382,8 @@ export function mcpRoutes(h: ReturnType<typeof createMcpHandlers>) {
   app.post('/oauth/token', h.token)
   app.all(MCP_PATH, h.mcp)
   app.get('/account/apps', h.apps)
+  app.get('/account/apps/live', h.live)
+  app.post('/account/apps/live', h.updateLive)
   app.post('/account/apps/:gid/delete', h.revoke)
   return app
 }

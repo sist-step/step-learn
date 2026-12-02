@@ -126,7 +126,7 @@ const WALKER_GROUNDS = [
 // セクションの見出しだけは最初の 1 つに絞らないのは、スクロールした先でも見えている見出しに乗れるようにするため
 const WALKER_SHELVES = '.section-card > .section-head'
 const WALKER_WALLS =
-  '.back-link, .course-hero-side > *, .course-tabs .tabs, .course-tabs-actions > *, .section-toggles > *, .section-head > :not(.section-title-wrap), .section-card > .row-actions'
+  '.back-link, .course-hero-side > *, .course-tabs .tabs, .course-tabs-actions > *, .section-nav, .section-toggles > *, .section-head > :not(.section-title-wrap), .section-card > .row-actions'
 // 要素の箱ではなく中の文字の範囲を壁にするのは、見出しの文字の箱が行の幅いっぱいに広がっていて、文字のない右側にも立てなくなるため
 const WALKER_TEXT_WALLS = '.section-title-wrap > *'
 const WALKER_GAP = 6

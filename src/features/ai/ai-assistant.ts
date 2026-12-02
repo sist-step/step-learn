@@ -13,7 +13,8 @@ import { aiChats, items } from '../../lib/schema'
 import { ITEM_TYPE_LABELS } from '../../lib/types'
 import type { AiToolContext } from './ai-tool-kit'
 
-async function pageContext(c: AiToolContext, page: string) {
+/** 開いている画面を、AI に伝える説明にする。管理していないコースは中身を伝えずパスだけにする */
+export async function pageContext(c: AiToolContext, page: string) {
   const user = c.var.user!
   const match = page.match(/^\/courses\/(\d+)(?:\/items\/(\d+))?/)
   const access = match && (await getCourseAccessFor(user, Number(match[1])))

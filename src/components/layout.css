@@ -9,6 +9,28 @@
   background: var(--bg);
   isolation: isolate;
 }
+/* キーボードで最初に止まるリンク。display: none で隠さないのは、Tab で止まれなくなるため */
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+  padding: 0 18px;
+  border: 1px solid var(--overlay-border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-lg);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  translate: 0 -200%;
+}
+.skip-link:focus { translate: 0 0; text-decoration: none; }
+/* 本文に枠を出さないのは、「本文へ移動」で移ったときに画面全体が囲まれて見えるため */
+.content:focus { outline: none; }
 /* .app の background に fixed で描かないのは、コースの色（--c1）が .content にしか届かないのと、iOS では fixed の背景がページの高さまで引き伸ばされるため */
 .content::before {
   content: '';

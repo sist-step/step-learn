@@ -1,65 +1,43 @@
-import { and, desc, eq, isNotNull } from 'drizzle-orm'
 import * as z from 'zod/mini'
-import { defineTool, success } from '../ai/ai-tool-kit'
-import { getCourseAccessFor } from '../../lib/courses'
-import { db } from '../../lib/db'
-import { items, operationLogs } from '../../lib/schema'
-import { ITEM_TYPE_LABELS } from '../../lib/types'
+import { defineTool, success, type AiToolContext } from '../ai/ai-tool-kit'
+import { liveTabsOf } from './mcp-live'
 
-/** さかのぼって調べる閲覧の記録の数。同じ画面を続けて開いた記録が並ぶので、返す数より多く読む */
-const SCANNED_VIEWS = 50
-const MAX_PAGES = 3
+/** 開いているタブがないときに返す、最近開いた画面。at は開いた日時（UNIX 秒） */
+export type RecentPage = { path: string; at: number }
 
-type Page = {
-  course_id: number
-  course_title: string
-  item_id?: number
-  item_title?: string
-  item_type_label?: string
-  opened_minutes_ago: number
+type CurrentContextOptions = {
+  /** 画面のパスを、AI に伝える説明にする（AI パネルが開いている画面を伝えるのと同じもの） */
+  pageContext: (c: AiToolContext, path: string) => Promise<string>
+  /** 最近開いた画面。通常モードは操作ログから読み、Moodle モードには操作ログがないので渡さない */
+  recentPages?: (c: AiToolContext) => RecentPage[]
 }
 
-// 開いている画面を新しく記録しないのは、操作ログの閲覧の記録（先読みは数えない）に、実際に開いた画面がすでに残っているため
-/** 利用者が最近開いたコースとアイテム。MCP のクライアントは、AI パネルと違って、利用者が開いている画面を知らない */
-export const currentContextTool = defineTool(
-  'get_current_context',
-  '利用者が STEP Learn の画面で最近開いたコースとアイテムを、新しい順に返す（利用者が管理しているコースだけ）。「このコース」「いま開いているページ」のように言われたときに、どれのことかを確かめるのに使う。別のタブで別の画面を開いていることがあるので、いちばん新しいものと決めつけず、名前を利用者に伝えて確かめる。',
-  z.object({}),
-  async (c) => {
-    const user = c.var.user!
-    const views = db
-      .select({ path: operationLogs.path, createdAt: operationLogs.createdAt })
-      .from(operationLogs)
-      .where(and(eq(operationLogs.userId, user.id), eq(operationLogs.kind, 'view'), isNotNull(operationLogs.courseId)))
-      .orderBy(desc(operationLogs.id))
-      .limit(SCANNED_VIEWS)
-      .all()
-    const now = Math.floor(Date.now() / 1000)
-    const seen = new Set<string>()
-    const pages: Page[] = []
-    for (const view of views) {
-      if (pages.length === MAX_PAGES) break
-      const match = /^\/courses\/(\d+)(?:\/items\/(\d+))?/.exec(view.path)
-      if (!match || seen.has(match[0])) continue
-      seen.add(match[0])
-      const access = await getCourseAccessFor(user, Number(match[1]))
-      if (!access?.canManage) continue
-      const page = {
-        course_id: access.course.id,
-        course_title: access.course.title,
-        opened_minutes_ago: Math.floor((now - view.createdAt) / 60),
-      }
-      if (!match[2]) {
-        pages.push(page)
-        continue
-      }
-      const item = db
-        .select({ id: items.id, title: items.title, type: items.type })
-        .from(items)
-        .where(and(eq(items.id, Number(match[2])), eq(items.courseId, access.course.id)))
-        .get()
-      if (item) pages.push({ ...page, item_id: item.id, item_title: item.title, item_type_label: ITEM_TYPE_LABELS[item.type] })
-    }
-    return success({ pages }, '最近開いた画面を確かめました')
-  },
-)
+const minutesAgo = (at: number) => Math.max(0, Math.floor((Date.now() / 1000 - at) / 60))
+
+// 操作ログの閲覧の記録だけにしないのは、記録されるのは画面を移ったときだけで、タブを切り替えたときには残らず、前に出ているタブがわからないため
+/** 利用者が STEP Learn で見ている画面。MCP のクライアントは、AI パネルと違って、利用者が開いている画面を知らない */
+export const currentContextTool = ({ pageContext, recentPages }: CurrentContextOptions) =>
+  defineTool(
+    'get_current_context',
+    '利用者が STEP Learn で見ている画面を返す。viewing は、画面に出ているタブのうち最後に操作したものの画面で、利用者はいまそれを見ている（なければ null）。other_tabs は、ほかに開いているタブの画面（visible が false なら裏に隠れている）。recent は、開いているタブがないときに返す、最近開いた画面（新しい順）。',
+    z.object({}),
+    async (c) => {
+      const userId = c.var.user!.id
+      const describe = (path: string) => pageContext(c, path)
+      const live = liveTabsOf(userId)
+      const [front, ...rest] = live
+      const viewing = front?.visible ? await describe(front.path) : null
+      const seen = new Set(viewing ? [front.path] : [])
+      const others = (viewing ? rest : live).filter((t) => {
+        if (seen.has(t.path)) return false
+        seen.add(t.path)
+        return true
+      })
+      const other_tabs = await Promise.all(others.map(async (t) => ({ page: await describe(t.path), visible: t.visible })))
+      const recent =
+        live.length === 0 && recentPages
+          ? await Promise.all(recentPages(c).map(async (p) => ({ page: await describe(p.path), opened_minutes_ago: minutesAgo(p.at) })))
+          : undefined
+      return success({ viewing, other_tabs, recent }, '見ている画面を確かめました')
+    },
+  )

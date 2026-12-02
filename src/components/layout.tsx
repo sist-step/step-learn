@@ -132,6 +132,9 @@ export const AppShell = ({ children, editable, tone, topbar }: { children: Child
 
   return (
     <div class={cx('app', !!topbar && 'app-immersive')}>
+      <a href="#main" class="skip-link">
+        本文へ移動
+      </a>
       <header class="topbar">
         <div class="topbar-start">
           <IconButton icon="menu" label="メニューを開く" iconSize={18} class="nav-open-btn" data-nav-toggle aria-controls="rail" />
@@ -201,10 +204,13 @@ export const AppShell = ({ children, editable, tone, topbar }: { children: Child
       </aside>
       <div class="backdrop" data-nav-toggle />
 
-      <main class={cx('content', tone && `tone-${tone}`)}>{children}</main>
+      <main id="main" tabindex={-1} class={cx('content', tone && `tone-${tone}`)}>
+        {children}
+      </main>
       {aiPanel}
       <Toast />
       <ConfirmChip />
+      {c.var.mcpLive && <span hidden data-mcp-live />}
     </div>
   )
 }

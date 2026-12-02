@@ -18,6 +18,7 @@ import { aiDocked, aiHooks, initAiPanel, setAiOpen } from './features/ai/client'
 import { initAgentModelPickers } from './features/agent/client'
 import { initBulkPreview } from './features/admin/client'
 import { takeItemMotion } from './features/courses/client'
+import { initMcpLive } from './features/mcp/client'
 import { prepareTheme, startTheme, themePage } from './features/theme/client'
 import { initVideoPlayers } from './client/media'
 import { EASE_IN_OUT, arrivalScrollY, easeScrollTo, textStart, textStyle, type TextStyle } from './client/flight'
@@ -257,7 +258,10 @@ function setCompleteUI(form: HTMLFormElement, done: boolean) {
 const completeItemId = (url: string) => url.match(/items\/(\d+)\/complete/)?.[1] ?? ''
 
 function setItemDone(id: string, done: boolean) {
-  $$(`.item-row[data-item="${id}"]`).forEach((row) => row.classList.toggle('is-done', done))
+  $$(`.item-row[data-item="${id}"]`).forEach((row) => {
+    row.classList.toggle('is-done', done)
+    syncSectionDone(row)
+  })
   $$<HTMLElement>(`[data-complete-check="${id}"]`).forEach((el) => {
     el.dataset.done = String(done)
     if (done) el.setAttribute('aria-label', '完了済み')
@@ -271,6 +275,21 @@ function setItemDone(id: string, done: boolean) {
     dot.classList.toggle('done', done)
     dot.innerHTML = done ? checkSvg.replace('<svg ', '<svg class="icon" width="10" height="10" ') : ''
   }
+}
+
+// サーバーに数え直させないのは、完了を切り替えるたびにコースのページ全体を読み直すことになるため
+function syncSectionDone(row: Element) {
+  const section = row.closest<HTMLElement>('.sections > details.section-card')
+  const count = section?.querySelector('[data-section-done]')
+  if (!section || !count) return
+  const tracked = $$('.item-row', section).filter(
+    (r) => !r.closest('.is-hidden') && r.querySelector('[data-complete-check], form[data-complete]'),
+  )
+  const done = tracked.filter((r) => r.classList.contains('is-done')).length
+  const complete = done === tracked.length
+  count.textContent = String(done)
+  section.classList.toggle('is-complete', complete)
+  document.querySelector(`.section-nav-link[href="#${section.id}"]`)?.classList.toggle('is-complete', complete)
 }
 
 function showProgress(data: CompleteResult) {
@@ -777,11 +796,20 @@ document.addEventListener('dragstart', (e) => {
 // --- セクションの開閉状態を記憶（端末ごと。Moodle モードの折りたたみ型トピックは data-collapse-url に送って Moodle に記録する）
 const collapseUrlOf = (d: HTMLDetailsElement) => d.parentElement?.closest<HTMLElement>('[data-collapse-url]')?.dataset.collapseUrl
 const hashTarget = () => (location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null)
+// 開いている画面の開閉を別に持つのは、最初は閉じておくセクション（data-default-closed）がサーバーの判定で決まり、
+// 最後のアイテムを完了にしたときなどの描き直しで、見ているセクションが目の前で閉じてしまうため
+let sectionStates = { path: '', open: new Map<string, boolean>() }
 function restoreCollapsed() {
   const collapsed = new Set(getSetting('collapsedSections'))
-  $$<HTMLDetailsElement>('details.section-card:not(.is-fixed)').forEach((d) => {
-    if (!collapseUrlOf(d) && collapsed.has(d.id) && location.hash !== `#${d.id}`) d.open = false
-  })
+  const opened = new Set(getSetting('openedSections'))
+  const kept = sectionStates.path === location.pathname ? sectionStates.open : new Map<string, boolean>()
+  const sections = $$<HTMLDetailsElement>('details.section-card:not(.is-fixed)').filter((d) => !collapseUrlOf(d))
+  for (const d of sections) {
+    if (location.hash === `#${d.id}`) continue
+    const open = kept.get(d.id) ?? (collapsed.has(d.id) ? false : opened.has(d.id) ? true : null)
+    if (open !== null) d.open = open
+  }
+  sectionStates = { path: location.pathname, open: new Map(sections.map((d) => [d.id, d.open])) }
 }
 // 内容の差し替えのたびに開かないのは、URL の # のセクションを利用者が閉じても、確認のたびに開き直してしまうため
 const openHashTarget = () => {
@@ -789,6 +817,9 @@ const openHashTarget = () => {
   if (target) target.open = true
 }
 addEventListener('hashchange', openHashTarget)
+
+const rememberSection = (key: 'collapsedSections' | 'openedSections', id: string, on: boolean) =>
+  updateSetting(key, (ids) => [...ids.filter((other) => other !== id), ...(on ? [id] : [])].slice(-200))
 
 const pendingToggles = new Map<string, Map<string, boolean>>()
 let toggleTimer = 0
@@ -821,7 +852,13 @@ document.addEventListener(
       toggleTimer = window.setTimeout(flushToggles, 500)
       return
     }
-    updateSetting('collapsedSections', (ids) => [...ids.filter((id) => id !== d.id), ...(d.open ? [] : [d.id])].slice(-200))
+    // restoreCollapsed が戻した開閉を覚えないのは、見ているあいだだけ開けておいたセクションまで、次に開いたときにも開いたままになるため
+    if (sectionStates.open.get(d.id) === d.open) return
+    sectionStates.open.set(d.id, d.open)
+    // 最初は閉じておくセクションは、開いたことだけを覚える。閉じたことまで覚えると、やり残しができて開いて出るはずのときにも閉じたままになるため
+    const defaultClosed = d.hasAttribute('data-default-closed')
+    rememberSection('collapsedSections', d.id, !d.open && !defaultClosed)
+    rememberSection('openedSections', d.id, d.open && defaultClosed)
   },
   true,
 )
@@ -1003,6 +1040,10 @@ document.addEventListener('click', (e) => {
   section.open = true
   section.scrollIntoView({ block: 'start', behavior })
   flashSection(section)
+  // 目次のリンクをそのまま # へ進ませないのは、URL に # が残ると、同じリンクをもう一度押しても閉じたセクションが開かないため
+  if (!(button instanceof HTMLAnchorElement)) return
+  e.preventDefault()
+  section.querySelector('summary')?.focus({ preventScroll: true })
 })
 
 // --- ファイル選択時にタイトルが空なら自動入力
@@ -1223,6 +1264,13 @@ function revealTocLink(toc: Element, link: HTMLElement) {
 }
 addEventListener('scroll', updateToc, { passive: true })
 addEventListener('hashchange', updateToc)
+// 左端から始めないのは、スマホの幅では回の数が多いと、今日の回のリンクが帯の外に隠れたままになるため
+function revealTodayLink() {
+  const toc = document.querySelector('.section-nav')
+  const today = toc?.querySelector<HTMLElement>('.is-today')
+  if (!toc || !today || toc.scrollLeft > 0 || today.offsetLeft + today.offsetWidth <= toc.clientWidth) return
+  toc.scrollLeft = today.offsetLeft - (toc.clientWidth - today.offsetWidth) / 2
+}
 
 // --- Markdown エディター（components/markdown.tsx の MarkdownEditor）
 // ここに直接 import しないのは、CodeMirror が大きく、エディターのない画面でも毎回読み込むことになるため
@@ -2131,6 +2179,7 @@ function initPage() {
   watchLive()
   initAuthArt()
   initAiPanel()
+  initMcpLive(showAiChange)
   spotArrival()
   themePage()
 }
@@ -2142,6 +2191,7 @@ function initContent() {
   applyOutline()
   applyCourseFilter()
   updateToc()
+  revealTodayLink()
   initMarkdownEditors()
   initCodeEditors()
   applyPdfMode()

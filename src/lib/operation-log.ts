@@ -158,6 +158,8 @@ const RULES: Rule[] = [
   skip('/account/microsoft'),
   // MCP の要求を URL で残さないのは、接続の準備や読むだけの呼び出しまで 1 件ずつ残るため。内容を変えたときだけ recordMcpChange で残す
   skip('/mcp'),
+  // 開いている画面を MCP に知らせる要求を残さないのは、タブを切り替えるたびに届き、閲覧はすでに画面を開いたときに残っているため
+  skip('/account/apps/live'),
 ]
 
 // URL で決めないのは、MCP のツールの呼び出しがすべて /mcp の 1 つの URL に届くため

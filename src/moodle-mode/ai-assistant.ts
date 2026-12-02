@@ -24,7 +24,8 @@ export async function isMoodleAiTeacher(c: Context<MoodleEnv>) {
   return (await myCourses(c)).some((m) => m.canmanage)
 }
 
-async function pageContext(c: AiToolContext, page: string) {
+/** 開いている画面を、AI に伝える説明にする。管理していないコースは中身を伝えずパスだけにする */
+export async function pageContext(c: AiToolContext, page: string) {
   const match = page.match(/^\/courses\/(\d+)(?:\/items\/(\d+))?/)
   if (!match) return `「${page || '/'}」の画面`
   try {

@@ -63,7 +63,7 @@ function tooManyRequests(c: Context, retryAfter: number) {
 }
 
 export function showLogin(c: Context<AppEnv>) {
-  if (c.var.user) return c.redirect('/dashboard')
+  if (c.var.user) return c.redirect('/')
   return c.render(<LoginPage microsoft={MICROSOFT} next={c.req.query('next')} />, { title: 'ログイン' })
 }
 
@@ -303,7 +303,7 @@ function suggestUsername(email: string) {
 }
 
 export async function showMicrosoftRegister(c: Context<AppEnv>) {
-  if (c.var.user) return c.redirect('/dashboard')
+  if (c.var.user) return c.redirect('/')
   const signup = await readMicrosoftSignup(c)
   if (!signup) return redirectWith(c, '/login', MICROSOFT_RETRY, 'error')
   return c.render(<MicrosoftRegisterPage email={signup.email} name={signup.name} username={suggestUsername(signup.email)} />, {

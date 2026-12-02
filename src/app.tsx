@@ -8,8 +8,8 @@ import { session } from './lib/auth'
 import { AGENT_BODY_LIMIT } from './features/agent/agent'
 import { SYNC_BODY_LIMIT } from './features/bundle/bundle-sync'
 import { isAiTeacher } from './features/ai/ai-usage'
-import { touchCourse } from './lib/courses'
-import { csrfGuard, flashMiddleware, limitBody, readFields } from './lib/http'
+import { homePath, touchCourse } from './lib/courses'
+import { csrfGuard, flashMiddleware, limitBody, readFields, redirectWith } from './lib/http'
 import { operationLog, recordPrefetchedView } from './lib/operation-log'
 import { FILE_TOO_LARGE, MAX_FILE_SIZE } from './lib/storage'
 import type { AppEnv } from './lib/types'
@@ -25,7 +25,7 @@ import content from './features/content'
 import courses from './features/courses'
 import dashboard from './features/dashboard'
 import folder from './features/folder'
-import mcp from './features/mcp'
+import mcp, { hasMcpGrant } from './features/mcp'
 import participants from './features/participants'
 import groups from './features/groups'
 import presentation, { isPresentationUpload, api as presentationApi } from './features/presentation'
@@ -64,7 +64,12 @@ app.use(renderer)
 // 要求ごとに描いておかず、AppShell が呼ぶまで待つのは、JSON やファイルを返す要求のたびに会話を復号することになるため
 app.use(async (c, next) => {
   c.set('aiPanel', () => renderAiPanel(c.var.user))
-  if (c.var.user && c.req.method === 'GET') c.set('mcpApps', isAiTeacher(c.var.user))
+  const user = c.var.user
+  if (user && c.req.method === 'GET') {
+    const mcpApps = isAiTeacher(user)
+    c.set('mcpApps', mcpApps)
+    c.set('mcpLive', mcpApps && hasMcpGrant(user.id))
+  }
   await next()
 })
 
@@ -85,7 +90,12 @@ app.post('/views', async (c) => {
   return c.body(null, 204)
 })
 
-app.get('/', (c) => c.redirect(c.var.user ? '/dashboard' : '/login'))
+app.get('/', (c) => {
+  const to = c.var.user ? homePath(c.var.user) : '/login'
+  // そのまま転送しないのは、ログインのあとのトーストがこの要求で読み捨てられ、行き先の画面に出なくなるため
+  const flash = c.var.flash
+  return flash ? redirectWith(c, to, flash.message, flash.type) : c.redirect(to)
+})
 
 app.route('/', auth)
 app.route('/', mcp)

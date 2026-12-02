@@ -16,6 +16,7 @@ const SETTINGS = z.object({
   editMode: z.boolean().catch(false),
   pdfThumbs: z.boolean().catch(true),
   collapsedSections: z.array(z.string()).catch([]),
+  openedSections: z.array(z.string()).catch([]),
   aiPanel: z.boolean().catch(false),
   mdSplit: z.boolean().catch(true),
   outlineHidden: z.array(z.string()).catch([]),
