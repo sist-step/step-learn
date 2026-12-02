@@ -1,9 +1,10 @@
 import { eq } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { courseMcpTools, docsMcpTools } from '../features/mcp/mcp'
+import { currentContextTool } from '../features/mcp/mcp-context'
 import { createOAuthStore } from '../features/mcp/oauth'
 import type { McpBackend } from '../features/mcp/handlers'
-import { isMoodleAiTeacher } from './ai-assistant'
+import { isMoodleAiTeacher, pageContext } from './ai-assistant'
 import { MOODLE_AI_TOOLS_WITHOUT_FILES } from './ai-tools'
 import { aiLedger } from './ai-usage'
 import { storedToken, toUser, type MoodleEnv } from './auth'
@@ -36,7 +37,7 @@ export const mcpBackend: McpBackend = {
       throw e
     }
   },
-  tools: [...courseMcpTools(MOODLE_AI_TOOLS_WITHOUT_FILES), ...docsMcpTools(aiLedger)],
+  tools: [...courseMcpTools([currentContextTool({ pageContext }), ...MOODLE_AI_TOOLS_WITHOUT_FILES]), ...docsMcpTools(aiLedger)],
   abilities: [
     '利用者が管理しているコースの内容を読めます（list_courses・get_course・get_item）。教材は Moodle にあり、Moodle の活動（課題・小テストなど）は名前と種類だけが分かります。',
     'セクションとアイテム（リンク・コーディング問題）を追加できます。追加したものは学生に非表示の状態で作られるので、そのことを伝えてください。',

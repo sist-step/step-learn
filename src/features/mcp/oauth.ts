@@ -338,6 +338,10 @@ export function createOAuthStore<S extends Record<string, unknown>>({
         .limit(100)
         .all(),
 
+    /** 利用者が許可している接続が 1 つでもあるか */
+    hasGrant: (userId: number) =>
+      !!db.select({ id: oauthGrants.id }).from(oauthGrants).where(eq(oauthGrants.userId, userId)).limit(1).get(),
+
     /** 接続を解除する。利用者のものでなければ false */
     revoke: (userId: number, grantId: number) =>
       db

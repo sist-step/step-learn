@@ -36,6 +36,8 @@ export type AppEnv = {
     aiPanel?: () => Child
     /** ユーザーメニューに「AI アプリとの接続」を出すか。MCP を使える教師だけ（routes/mcp） */
     mcpApps?: boolean
+    /** 開いている画面を MCP に知らせ、MCP の変更を受け取るか。AI アプリと接続している教師だけ（features/mcp/client.ts） */
+    mcpLive?: boolean
     /** 操作ログに残す利用者。ログインした要求と、既にあるアカウントでのログインの失敗では、user がまだ空のため（lib/operation-log.ts） */
     logUserId?: number
     /** 操作ログに残すコースと対象の名前。拡張機能からの要求では、URL にコースもアイテムも入っていないため（lib/operation-log.ts） */

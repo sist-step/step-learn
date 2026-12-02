@@ -25,7 +25,7 @@ import content from './features/content'
 import courses from './features/courses'
 import dashboard from './features/dashboard'
 import folder from './features/folder'
-import mcp from './features/mcp'
+import mcp, { hasMcpGrant } from './features/mcp'
 import participants from './features/participants'
 import groups from './features/groups'
 import presentation, { isPresentationUpload, api as presentationApi } from './features/presentation'
@@ -64,7 +64,12 @@ app.use(renderer)
 // 要求ごとに描いておかず、AppShell が呼ぶまで待つのは、JSON やファイルを返す要求のたびに会話を復号することになるため
 app.use(async (c, next) => {
   c.set('aiPanel', () => renderAiPanel(c.var.user))
-  if (c.var.user && c.req.method === 'GET') c.set('mcpApps', isAiTeacher(c.var.user))
+  const user = c.var.user
+  if (user && c.req.method === 'GET') {
+    const mcpApps = isAiTeacher(user)
+    c.set('mcpApps', mcpApps)
+    c.set('mcpLive', mcpApps && hasMcpGrant(user.id))
+  }
   await next()
 })
 

@@ -205,6 +205,7 @@ export const AppShell = ({ children, editable, tone, topbar }: { children: Child
       {aiPanel}
       <Toast />
       <ConfirmChip />
+      {c.var.mcpLive && <span hidden data-mcp-live />}
     </div>
   )
 }
