@@ -44,17 +44,19 @@ export function redirectWith(c: Context<AppEnv>, location: string, message: stri
 }
 
 const NEXT_BASE = 'http://next.invalid'
+// /dashboard を直接指さないのは、最初に開く画面を「/」が利用者ごとに決めるため（進行中のコースが 1 つの学生は、そのコースのページ）
+const NEXT_FALLBACK = '/'
 
 /** オープンリダイレクトを防ぐため、同一サイト内のパスだけを許可する */
 export function safeNext(next: string | undefined) {
   // 先頭の文字だけで判定しないのは、ブラウザが URL の中のタブや改行を取り除くため、`/<TAB>/evil.example` が `//evil.example` として解釈されるため
   // oxlint-disable-next-line no-control-regex -- 制御文字を含む値を拒否するため
-  if (!next || !next.startsWith('/') || /[\x00-\x20\x7f\\]/.test(next)) return '/dashboard'
+  if (!next || !next.startsWith('/') || /[\x00-\x20\x7f\\]/.test(next)) return NEXT_FALLBACK
   const url = new URL(next, NEXT_BASE)
-  if (url.origin !== NEXT_BASE) return '/dashboard'
+  if (url.origin !== NEXT_BASE) return NEXT_FALLBACK
   const path = url.pathname + url.search + url.hash
   // 入力の先頭だけで判定しないのは、`/.//evil.example` のドットセグメントが正規化されて `//evil.example` になるため
-  return path.startsWith('//') ? '/dashboard' : path
+  return path.startsWith('//') ? NEXT_FALLBACK : path
 }
 
 /** Referer が同一オリジンならそのパスを、そうでなければ fallback を返す */
