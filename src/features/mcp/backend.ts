@@ -1,10 +1,11 @@
-import { AI_TOOLS_WITHOUT_FILES } from '../ai/ai-tools'
+import { AI_TOOLS_WITHOUT_FILES, readItemFile } from '../ai/ai-tools'
 import { aiLedger, isAiTeacher } from '../ai/ai-usage'
 import { db } from '../../lib/db'
 import { findUser } from '../../lib/item-access'
 import { recordMcpChange } from '../../lib/operation-log'
 import { courseMcpTools, docsMcpTools } from './mcp'
 import { currentContextTool } from './mcp-context'
+import { readFileTool } from './mcp-files'
 import { createOAuthStore } from './oauth'
 import { oauthClients, oauthCodes, oauthGrants } from '../../lib/schema'
 import type { McpBackend } from './handlers'
@@ -19,7 +20,7 @@ export const backend: McpBackend = {
     c.set('user', user)
     return isAiTeacher(user) ? 'ok' : 'forbidden'
   },
-  tools: [...courseMcpTools([currentContextTool, ...AI_TOOLS_WITHOUT_FILES]), ...docsMcpTools(aiLedger)],
+  tools: [...courseMcpTools([currentContextTool, ...AI_TOOLS_WITHOUT_FILES, readFileTool(readItemFile)]), ...docsMcpTools(aiLedger)],
   abilities: [
     '利用者が管理しているコースの内容を読めます（list_courses・get_course・get_item）。',
     '利用者が「このコース」「いま開いているページ」のように言ったときは、get_current_context で、STEP Learn の画面で最近開いたコースとアイテムを確かめてください。',

@@ -1,7 +1,15 @@
 // DB を読み込まないのは、通常モードと Moodle モードの両方の /mcp をこの形で作るため
 import { createMcpHandler, Server, type CallToolResult, type Tool } from '@modelcontextprotocol/server'
 import { docsTools } from '../ai/ai-docs'
-import { failure, isToolResult, type AiAgentTool, type AiRunTool, type AiToolContext, type AiTouched } from '../ai/ai-tool-kit'
+import {
+  failure,
+  isToolResult,
+  type AiAgentTool,
+  type AiRunTool,
+  type AiToolContext,
+  type AiToolResult,
+  type AiTouched,
+} from '../ai/ai-tool-kit'
 import { parseJson } from '../../lib/json'
 
 /** ツールがすること。read は読むだけ、add は足すだけ、change は今ある内容を書き換える */
@@ -23,6 +31,7 @@ const COURSE_TOOLS: Record<string, { title: string; effect: McpEffect }> = {
   list_courses: { title: 'コースの一覧を見る', effect: 'read' },
   get_course: { title: 'コースの構成を読む', effect: 'read' },
   get_item: { title: 'アイテムの中身を読む', effect: 'read' },
+  read_file: { title: 'ファイルを読む', effect: 'read' },
   create_section: { title: 'セクションを追加', effect: 'add' },
   create_item: { title: 'アイテムを追加', effect: 'add' },
   reorder_sections: { title: 'セクションを並べ替え', effect: 'change' },
@@ -66,6 +75,18 @@ const toMcpTool = ({ tool, title, effect }: McpTool): Tool => ({
 
 const textResult = (text: string, isError?: boolean): CallToolResult => ({ content: [{ type: 'text', text }], isError })
 
+// PDF を添えないのは、MCP の結果には PDF を渡す形がなく、read_file（mcp-files.ts）は PDF の文字を本文に入れて返すため
+/** ツールの結果に添えた画像を、MCP の画像の形で本文のあとに付ける */
+const withImages = (result: CallToolResult, files: AiToolResult['files']): CallToolResult => ({
+  ...result,
+  content: [
+    ...result.content,
+    ...(files ?? []).flatMap((f) =>
+      f.mediaType.startsWith('image/') ? [{ type: 'image' as const, data: f.data, mimeType: f.mediaType }] : [],
+    ),
+  ],
+})
+
 /** 結果に、変えたものを開く URL を足す。AI が利用者に、確かめる先として伝えられるようにする */
 function withUrl(content: string, url: string) {
   const data = parseJson(content)
@@ -98,7 +119,7 @@ export function serveMcp(c: AiToolContext, { tools, instructions, origin, onChan
           return failure('ツールの実行に失敗しました。', '')
         })
         const touched = result.isError ? undefined : result.touched
-        if (!touched) return textResult(result.content, result.isError)
+        if (!touched) return withImages(textResult(result.content, result.isError), result.files)
         onChange?.(c, params.name, touched)
         return textResult(withUrl(result.content, `${origin}${touched.href}`))
       })
