@@ -48,11 +48,11 @@ export const AgentOpen = ({ base, editHref, settings, state, usage, manage }: Ag
       <EmptyState
         icon="cpuChip"
         title="まだ使えません"
-        text={editHref ? '管理者がこのアイテムに API キーを入れると、学生が使えるようになります。' : AGENT_STATE_MESSAGES.off}
+        text={editHref ? '編集画面で API キーを入れると、学生が使えるようになります。' : AGENT_STATE_MESSAGES.off}
         action={
           editHref && (
             <Button href={editHref} icon="pencil">
-              期間と上限を設定
+              API キーと期間を設定
             </Button>
           )
         }
@@ -258,7 +258,7 @@ const AgentModelPicker = ({ value, saved, models, error, idPrefix = 'f' }: Model
       </div>
       <FieldError id={id} error={error} />
       <p id={`${id}-desc`} class="field-hint">
-        カーソルを重ねると、料金と扱える会話の長さが出ます。OpenRouter のモデルを使うには、管理者が OpenRouter の API キーを入れます。
+        カーソルを重ねると、料金と扱える会話の長さが出ます。OpenRouter のモデルを使うには、OpenRouter の API キーを入れます。
       </p>
       <div class="agent-model-tip" id={`${id}-tip`} role="tooltip" data-agent-model-tip hidden />
     </div>
@@ -308,63 +308,53 @@ export const AgentEditPanel = ({
             {settings.configured ? <Chip tone="success">有効</Chip> : <Chip>無効</Chip>}
           </span>
         }
-        description={
-          manage.isAdmin
-            ? `使うモデル（${agentModelLabel(settings.model)}）には、${AGENT_PROVIDER_LABELS[settings.model.provider]} の API キーが要ります。`
-            : 'API キーと全体の上限は管理者が設定します。キーが入るまで、学生は使えません。'
-        }
+        description={`使うモデル（${agentModelLabel(settings.model)}）には、${AGENT_PROVIDER_LABELS[settings.model.provider]} の API キーが要ります。キーが入るまで、学生は使えません。`}
       >
-        {manage.isAdmin ? (
-          <>
-            <form method="post" action={`${base}/key`} class="stack" data-loading-form {...validateWith('agentKey')}>
-              {AGENT_PROVIDERS.map((provider) => {
-                const key = settings.keys[provider]
-                return (
-                  <TextField
-                    label={`${AGENT_PROVIDER_LABELS[provider]} の API キー${settings.model.provider === provider ? '（使うモデルの提供元）' : ''}`}
-                    name={KEY_FIELDS[provider]}
-                    id={`f-agent-${provider}-key`}
-                    type="password"
-                    autocomplete="off"
-                    placeholder={key.configured ? `…${key.hint}（変えるときだけ入力）` : KEY_PLACEHOLDERS[provider]}
-                    hint={KEY_HINTS[provider]}
-                  />
-                )
-              })}
+        <form method="post" action={`${base}/key`} class="stack" data-loading-form {...validateWith('agentKey')}>
+          {AGENT_PROVIDERS.map((provider) => {
+            const key = settings.keys[provider]
+            return (
               <TextField
-                label="アイテム全体の上限（USD）"
-                name="total_limit"
-                id="f-agent-total-limit"
-                inputmode="decimal"
-                value={String(settings.totalLimit)}
-                hint="学生全員で使える額です。達すると、全員が使えなくなります。"
+                label={`${AGENT_PROVIDER_LABELS[provider]} の API キー${settings.model.provider === provider ? '（使うモデルの提供元）' : ''}`}
+                name={KEY_FIELDS[provider]}
+                id={`f-agent-${provider}-key`}
+                type="password"
+                autocomplete="off"
+                placeholder={key.configured ? `…${key.hint}（変えるときだけ入力）` : KEY_PLACEHOLDERS[provider]}
+                hint={KEY_HINTS[provider]}
               />
-              <div class="form-actions">
-                <Button type="submit" variant="primary">
-                  {settings.configured ? '保存' : '保存して有効にする'}
+            )
+          })}
+          <TextField
+            label="アイテム全体の上限（USD）"
+            name="total_limit"
+            id="f-agent-total-limit"
+            inputmode="decimal"
+            value={String(settings.totalLimit)}
+            hint="学生全員で使える額です。達すると、全員が使えなくなります。"
+          />
+          <div class="form-actions">
+            <Button type="submit" variant="primary">
+              {settings.configured ? '保存' : '保存して有効にする'}
+            </Button>
+          </div>
+        </form>
+        {AGENT_PROVIDERS.some((provider) => settings.keys[provider].configured) && (
+          <div class="agent-key-delete row">
+            {AGENT_PROVIDERS.filter((provider) => settings.keys[provider].configured).map((provider) => (
+              <form
+                method="post"
+                action={`${base}/key/delete`}
+                data-confirm={`${AGENT_PROVIDER_LABELS[provider]} の API キーを削除しますか？${settings.model.provider === provider ? '学生は使えなくなります。' : ''}`}
+                data-confirm-ok="削除する"
+              >
+                <input type="hidden" name="provider" value={provider} />
+                <Button type="submit" variant="danger-outline" size="sm" icon="trash">
+                  {AGENT_PROVIDER_LABELS[provider]} のキーを削除
                 </Button>
-              </div>
-            </form>
-            {AGENT_PROVIDERS.some((provider) => settings.keys[provider].configured) && (
-              <div class="agent-key-delete row">
-                {AGENT_PROVIDERS.filter((provider) => settings.keys[provider].configured).map((provider) => (
-                  <form
-                    method="post"
-                    action={`${base}/key/delete`}
-                    data-confirm={`${AGENT_PROVIDER_LABELS[provider]} の API キーを削除しますか？${settings.model.provider === provider ? '学生は使えなくなります。' : ''}`}
-                    data-confirm-ok="削除する"
-                  >
-                    <input type="hidden" name="provider" value={provider} />
-                    <Button type="submit" variant="danger-outline" size="sm" icon="trash">
-                      {AGENT_PROVIDER_LABELS[provider]} のキーを削除
-                    </Button>
-                  </form>
-                ))}
-              </div>
-            )}
-          </>
-        ) : (
-          <p class="muted small">アイテム全体の上限: {formatUsd(settings.totalLimit)}</p>
+              </form>
+            ))}
+          </div>
         )}
       </Card>
       <Card

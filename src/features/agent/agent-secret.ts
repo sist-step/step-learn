@@ -23,7 +23,7 @@ export function openApiKey(aad: string, sealed: Buffer): string | null {
     decipher.setAuthTag(sealed.subarray(IV_LENGTH, IV_LENGTH + TAG_LENGTH))
     return Buffer.concat([decipher.update(sealed.subarray(IV_LENGTH + TAG_LENGTH)), decipher.final()]).toString('utf8')
   } catch {
-    // SESSION_SECRET を変えると読み出せなくなる。そのときは入っていないものとして扱い、管理者に入れ直してもらう
+    // SESSION_SECRET を変えると読み出せなくなる。そのときは入っていないものとして扱い、教師か管理者に入れ直してもらう
     return null
   }
 }

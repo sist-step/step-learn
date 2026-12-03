@@ -497,8 +497,7 @@ const AgentFields: ExtraKind['Fields'] = ({ values, errors, idPrefix, saved }) =
 function useAgentView(item: MItem, access: CourseAccess): AgentView | null {
   const user = useRequestContext<AppEnv>().var.user!
   if (!item.extraKey || !item.extra) return null
-  const manager = access.canManage ? { isAdmin: user.role === 'admin' } : undefined
-  return agentViewOf(agentStore(item.extraKey, item.extra.data), user.id, manager)
+  return agentViewOf(agentStore(item.extraKey, item.extra.data), user.id, access.canManage)
 }
 
 const agent: ExtraKind = {
@@ -528,7 +527,7 @@ const agent: ExtraKind = {
     }
   },
   Fields: AgentFields,
-  addNote: '説明・使える期間と上限は、追加したあとの編集画面で設定します。学生が使えるようになるのは、管理者が API キーを入れてからです。',
+  addNote: '説明・使える期間と上限は、追加したあとの編集画面で設定します。学生が使えるようになるのは、API キーを入れてからです。',
   editAfterCreate: true,
   View: ({ item, data, access }) => {
     const view = useAgentView(item, access)

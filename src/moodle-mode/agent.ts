@@ -54,7 +54,9 @@ export const agentBackend: AgentBackend = {
     // このアプリのルートに組み込んで呼ばれるので、Context は Moodle モードのもの（トークンを持つ）
     const loaded = await loadCourse(c as Context<MoodleEnv>, courseId)
     const item = agentItemOf(loaded, (it) => it.id === itemId)
-    return item ? { ...targetOf(loaded, item), courseId, itemId, ref: `${REF_PREFIX}${item.extraKey}` } : null
+    return item
+      ? { ...targetOf(loaded, item), courseId, itemId, ref: `${REF_PREFIX}${item.extraKey}`, canManage: loaded.access.canManage }
+      : null
   },
   // 中身の行があるかだけで決めないのは、Moodle のごみ箱から戻せるよう、活動を消しても中身を残しているため。
   // Moodle の画面で消した・非表示にした活動や、コースから外れた学生も止められるよう、Moodle で今も開けるかで確かめる（30 秒キャッシュする）

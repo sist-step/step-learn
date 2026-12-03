@@ -42,6 +42,8 @@ type AgentContext = AgentTarget & {
   itemId: number
   /** 拡張機能に渡すアイテムの識別子。targetOf に渡すと同じアイテムが返る */
   ref: string
+  /** ログインしている人がコースを編集できる（教師・管理者） */
+  canManage: boolean
 }
 
 export type AgentBackend = {
@@ -66,7 +68,7 @@ const completeAgent = (model: AgentModel, apiKey: string, request: Omit<AiReques
     ? completeAnthropic({ ...request, model: model.id }, apiKey)
     : completeOpenRouterWith({ ...request, model: model.id }, apiKey, model)
 
-/** 管理者が入れた API キーを、提供元に確かめる。使えなければ、画面に出す文言 */
+/** 教師か管理者が入れた API キーを、提供元に確かめる。使えなければ、画面に出す文言 */
 async function keyProblem(provider: AgentProvider, apiKey: string, model: AgentModel) {
   const label = AGENT_PROVIDER_LABELS[provider]
   const check =
@@ -100,13 +102,13 @@ export function createAgentHandlers({ resolve }: Pick<AgentBackend, 'resolve'>) 
     return c.json({ url: `vscode://${VSCODE_EXTENSION_ID}/agent?${query}` })
   }
 
-  async function adminItem(c: C) {
-    if (c.var.user?.role !== 'admin') return null
-    return resolve(c)
+  async function managedItem(c: C) {
+    const item = await resolve(c)
+    return item?.canManage ? item : null
   }
 
   async function saveKey(c: C) {
-    const item = await adminItem(c)
+    const item = await managedItem(c)
     if (!item) return c.notFound()
     const back = editUrl(item.courseId, item.itemId)
     const result = validate('agentKey', await readForm(c))
@@ -134,7 +136,7 @@ export function createAgentHandlers({ resolve }: Pick<AgentBackend, 'resolve'>) 
   }
 
   async function removeKey(c: C) {
-    const item = await adminItem(c)
+    const item = await managedItem(c)
     if (!item) return c.notFound()
     const provider = (await readForm(c)).provider
     if (provider !== 'anthropic' && provider !== 'openrouter') return c.notFound()

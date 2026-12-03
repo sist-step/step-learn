@@ -112,7 +112,7 @@ function presentationSummary(itemId: number): PresentationSummary {
 }
 
 const agentView = (c: Context<AppEnv>, access: CourseAccess, itemId: number) =>
-  agentViewOf(agentStore(itemId), c.var.user!.id, access.canManage ? { isAdmin: c.var.user!.role === 'admin' } : undefined)
+  agentViewOf(agentStore(itemId), c.var.user!.id, access.canManage)
 
 const quizView = (c: Context<AppEnv>, access: CourseAccess, itemId: number) =>
   quizViewOf(quizStore(access.course.id, itemId), getQuizSettings(itemId), {

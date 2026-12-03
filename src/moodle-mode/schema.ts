@@ -183,7 +183,7 @@ export const bundleSyncVersions = sqliteTable(
 )
 
 /**
- * コーディングエージェントのアイテム（extra-kinds.tsx の agent）の、管理者が入れる API キーとアイテム全体の上限。完全移行では引き継がない。
+ * コーディングエージェントのアイテム（extra-kinds.tsx の agent）の、教師か管理者が入れる API キーとアイテム全体の上限。完全移行では引き継がない。
  * 使える期間と 1 人あたりの上限は、教師が編集画面で決めるので extra_items の data に置く
  */
 export const agentItems = sqliteTable('agent_items', {
