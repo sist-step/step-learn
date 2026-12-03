@@ -476,7 +476,7 @@ const AddItemModal = ({
         <p class="when-publication muted small">公開の方法（教師の承認）と提出の期間は、追加したあとの編集画面で設定します。</p>
         <p class="when-folder muted small">ファイルは、追加したあとの編集画面で、フォルダーごとアップロードできます。</p>
         <p class="when-agent muted small">
-          使える期間と上限は、追加したあとの編集画面で設定します。学生が使えるようになるのは、管理者が API キーを入れてからです。
+          使える期間と上限は、追加したあとの編集画面で設定します。学生が使えるようになるのは、API キーを入れてからです。
         </p>
         <MarkdownEditor
           label={

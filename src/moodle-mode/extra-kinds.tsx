@@ -30,7 +30,15 @@ import { CollabFacts, CollabPanel, CollabPickFields } from '../features/collab/c
 import { COLLAB_KIND, collabSettingsOf, isCollabKind, isCollabScope, type CollabView } from '../features/collab/collab'
 import { PresentationBar, PresentationEditNote, PresentationStage } from '../features/presentation/components/presentation'
 import { Chip, type Crumb } from '../components/ui'
-import { AGENT_KIND, DEFAULT_AGENT_MODEL, agentBase, agentViewOf, type AgentModel, type AgentView } from '../features/agent/agent'
+import {
+  AGENT_KIND,
+  DEFAULT_AGENT_MODEL,
+  agentBase,
+  agentViewOf,
+  isAgentPeriodEnded,
+  type AgentModel,
+  type AgentView,
+} from '../features/agent/agent'
 import { agentOpenRouterModels, cachedAgentOpenRouterModels, resolveAgentModel } from '../features/agent/agent-model'
 import {
   CODE_FILE_KEYS,
@@ -486,6 +494,7 @@ const AgentFields: ExtraKind['Fields'] = ({ values, errors, idPrefix, saved }) =
         opensAt={periodInputOf(values, 'opens_at', 'opensAt')}
         closesAt={periodInputOf(values, 'closes_at', 'closesAt')}
         userLimit={userLimitInputOf(values)}
+        ended={!!saved && isAgentPeriodEnded(agentPeriodOf(saved), Math.floor(Date.now() / 1000))}
         errors={errors}
         idPrefix={idPrefix}
       />
@@ -497,8 +506,7 @@ const AgentFields: ExtraKind['Fields'] = ({ values, errors, idPrefix, saved }) =
 function useAgentView(item: MItem, access: CourseAccess): AgentView | null {
   const user = useRequestContext<AppEnv>().var.user!
   if (!item.extraKey || !item.extra) return null
-  const manager = access.canManage ? { isAdmin: user.role === 'admin' } : undefined
-  return agentViewOf(agentStore(item.extraKey, item.extra.data), user.id, manager)
+  return agentViewOf(agentStore(item.extraKey, item.extra.data), user.id, access.canManage)
 }
 
 const agent: ExtraKind = {
@@ -511,7 +519,10 @@ const agent: ExtraKind = {
   async prepare(values, current) {
     if (values.agent_set !== 1) return { values }
     const resolved = await resolveAgentModel(str(values.agent_model), current ? agentModelOfData(current) : null)
-    return 'error' in resolved ? { errors: { agent_model: resolved.error } } : { values: { ...values, resolved_model: resolved.model } }
+    if ('error' in resolved) return { errors: { agent_model: resolved.error } }
+    const period = current && agentPeriodOf(current)
+    const ended = !!period && isAgentPeriodEnded(period, Math.floor(Date.now() / 1000))
+    return { values: { ...values, resolved_model: resolved.model, ...(ended && { ended_period: period }) } }
   },
   preload: agentOpenRouterModels,
   toData(values) {
@@ -522,13 +533,14 @@ const agent: ExtraKind = {
       body: str(values.body),
       instructions: str(values.instructions),
       ...agentModelData(model),
-      opensAt: edited ? unixOf(str(values.opens_at)) : null,
-      closesAt: edited ? unixOf(str(values.closes_at)) : null,
+      ...(values.ended_period
+        ? (values.ended_period as { opensAt: number | null; closesAt: number | null })
+        : { opensAt: edited ? unixOf(str(values.opens_at)) : null, closesAt: edited ? unixOf(str(values.closes_at)) : null }),
       userLimit: typeof values.user_limit === 'number' ? values.user_limit : agentPeriodOf({}).userLimit,
     }
   },
   Fields: AgentFields,
-  addNote: '説明・使える期間と上限は、追加したあとの編集画面で設定します。学生が使えるようになるのは、管理者が API キーを入れてからです。',
+  addNote: '説明・使える期間と上限は、追加したあとの編集画面で設定します。学生が使えるようになるのは、API キーを入れてからです。',
   editAfterCreate: true,
   View: ({ item, data, access }) => {
     const view = useAgentView(item, access)

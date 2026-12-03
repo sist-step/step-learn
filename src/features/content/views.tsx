@@ -365,7 +365,15 @@ export const ItemEditPage = ({
               />
             )}
             {agent && <AgentModelCard value={v.model} saved={agent.settings.model} models={agentModels} error={errors.agent_model} />}
-            {agent && <AgentPeriodCard opensAt={v.opensAt} closesAt={v.closesAt} userLimit={v.userLimit} errors={errors} />}
+            {agent && (
+              <AgentPeriodCard
+                opensAt={v.opensAt}
+                closesAt={v.closesAt}
+                userLimit={v.userLimit}
+                ended={agent.periodEnded}
+                errors={errors}
+              />
+            )}
             <Card heading="公開と配置">
               <div class="stack">
                 <fieldset class="field">

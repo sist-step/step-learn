@@ -20,7 +20,7 @@ import {
 import type { BundleView } from '../bundle/components/bundle'
 import type { PresentationSummary } from '../presentation/components/presentation'
 import { RestrictionPage } from '../../components/restriction'
-import { MAX_AGENT_INSTRUCTIONS, agentViewOf } from '../agent/agent'
+import { MAX_AGENT_INSTRUCTIONS, agentViewOf, isAgentPeriodEnded } from '../agent/agent'
 import { agentStore, saveAgentOptions, savedAgentModel } from '../agent/agent-items'
 import { agentOpenRouterModels, resolveAgentModel } from '../agent/agent-model'
 import { canOpenItem, courseAvailability, restrictionChoices } from '../../lib/availability'
@@ -46,7 +46,7 @@ import { collabStore, getCollabSettings } from '../collab/collab-items'
 import { gradingEnabled, submissionsOf } from '../code/code-grader'
 import { currentJudge, grader, judgeSwitchable, preparer, setJudge } from '../code/code-grading'
 import { codeStore, duplicateCodeItem, getCodeItem, setCodeStage, updateCodeItem } from '../code/code-items'
-import { dateTimeInputToUnix } from '../../lib/course-period'
+import { dateTimeInputToUnix, unixToDateTimeInput } from '../../lib/course-period'
 import { db } from '../../lib/db'
 import {
   completionError,
@@ -112,7 +112,7 @@ function presentationSummary(itemId: number): PresentationSummary {
 }
 
 const agentView = (c: Context<AppEnv>, access: CourseAccess, itemId: number) =>
-  agentViewOf(agentStore(itemId), c.var.user!.id, access.canManage ? { isAdmin: c.var.user!.role === 'admin' } : undefined)
+  agentViewOf(agentStore(itemId), c.var.user!.id, access.canManage)
 
 const quizView = (c: Context<AppEnv>, access: CourseAccess, itemId: number) =>
   quizViewOf(quizStore(access.course.id, itemId), getQuizSettings(itemId), {
@@ -469,6 +469,9 @@ export async function updateItem(c: Context<AppEnv>) {
 
   // 確定した問題は、判定に関わる欄を保存済みの値で上書きしてから検証する。画面に入力欄を出していないうえ、送られてきても変えさせないため
   const form = finalized ? { ...(await readForm(c)), ...lockedFields(item.body, code) } : await readForm(c)
+  const agentSettings = item.type === 'agent' ? agentStore(iid).settings() : null
+  if (agentSettings && isAgentPeriodEnded(agentSettings, Math.floor(Date.now() / 1000)))
+    Object.assign(form, { opens_at: unixToDateTimeInput(agentSettings.opensAt), closes_at: unixToDateTimeInput(agentSettings.closesAt) })
   const finalizing = !!code && !finalized && field(form, 'finalize', 1) === '1'
   const placement = validate('itemPlacement', form)
   const requestedSection = placement.ok ? placement.values.section_id : 0

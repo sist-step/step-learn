@@ -19,7 +19,7 @@ const targetOf = ({ access, itemId, item }: OpenedItem) => ({
 export const backend: AgentBackend = {
   async resolve(c) {
     const opened = await openItem(c, AGENT_KIND)
-    return opened && { ...targetOf(opened), itemId: opened.itemId, ref: refOf(opened.itemId) }
+    return opened && { ...targetOf(opened), itemId: opened.itemId, ref: refOf(opened.itemId), canManage: opened.access.canManage }
   },
   async targetOf(ref, userId) {
     const itemId = itemIdOfRef(REF_PREFIX, ref)

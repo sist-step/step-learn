@@ -144,7 +144,7 @@ export const MAX_AGENT_TOKENS = 5
 export const AGENT_BODY_LIMIT = 16 * 1024 * 1024
 
 /**
- * closed: 非表示やアクセス制限で、本人がアイテムを開けない / off: 管理者が API キーを入れていない / unset: 使える期間が決まっていない / before: 始まる前 / after: 終わった /
+ * closed: 非表示やアクセス制限で、本人がアイテムを開けない / off: API キーが入っていない / unset: 使える期間が決まっていない / before: 始まる前 / after: 終わった /
  * total: アイテム全体の上限に達した / limit: 本人の上限に達した / ok: 使える
  */
 export type AgentState = 'closed' | 'off' | 'unset' | 'before' | 'after' | 'total' | 'limit' | 'ok'
@@ -175,7 +175,7 @@ export type AgentStore = {
   settings: () => AgentSettings
   /** 提供元の API キー。入っていないか、読み出せなければ null */
   apiKey: (provider: AgentProvider) => string | null
-  /** 管理者が入れる API キーと、アイテム全体の上限。keys に入れなかった提供元のキーは、そのままにする */
+  /** 教師か管理者が入れる API キーと、アイテム全体の上限。keys に入れなかった提供元のキーは、そのままにする */
   saveKey: (set: { keys: Partial<Record<AgentProvider, string>>; totalLimit: number }) => void
   clearKey: (provider: AgentProvider) => void
   used: (userId: number) => number
@@ -204,21 +204,26 @@ export type AgentItemRow = {
 }
 
 /** 教師と管理者にだけ渡す、アイテム全体の使用量 */
-export type AgentManageView = { spent: number; users: AgentUserUsage[]; tokens: number; isAdmin: boolean }
+export type AgentManageView = { spent: number; users: AgentUserUsage[]; tokens: number }
 
 /** アイテムの画面と編集画面に出す、コーディングエージェントの設定と、見ている人の状態 */
-export type AgentView = { settings: AgentSettings; state: AgentState; usage: number; manage?: AgentManageView }
+export type AgentView = { settings: AgentSettings; state: AgentState; usage: number; periodEnded: boolean; manage?: AgentManageView }
 
-/** manager は、見ている人がコースを編集できるときだけ渡す */
-export function agentViewOf(store: AgentStore, userId: number, manager?: { isAdmin: boolean }): AgentView {
+/** 使える期間が終わっていれば、期間を変えられない */
+export const isAgentPeriodEnded = ({ closesAt }: { closesAt: number | null }, now: number) => closesAt !== null && now >= closesAt
+
+/** manages は、見ている人がコースを編集できるとき true */
+export function agentViewOf(store: AgentStore, userId: number, manages: boolean): AgentView {
   const settings = store.settings()
   const used = store.used(userId)
   const spent = store.spent()
+  const now = Math.floor(Date.now() / 1000)
   return {
     settings,
-    state: agentState(settings, { used, spent }, Math.floor(Date.now() / 1000)),
+    state: agentState(settings, { used, spent }, now),
     usage: usagePercent(used, settings.userLimit),
-    manage: manager && { spent, users: store.usageByUser(), tokens: store.tokenCount(), isAdmin: manager.isAdmin },
+    periodEnded: isAgentPeriodEnded(settings, now),
+    manage: manages ? { spent, users: store.usageByUser(), tokens: store.tokenCount() } : undefined,
   }
 }
 
@@ -227,7 +232,7 @@ export function agentState(s: AgentSettings, { used, spent }: { used: number; sp
   if (!s.configured) return 'off'
   if (s.opensAt === null || s.closesAt === null) return 'unset'
   if (now < s.opensAt) return 'before'
-  if (now >= s.closesAt) return 'after'
+  if (isAgentPeriodEnded(s, now)) return 'after'
   if (spent >= s.totalLimit) return 'total'
   if (used >= s.userLimit) return 'limit'
   return 'ok'
@@ -239,7 +244,7 @@ export const isAgentOpen = (state: AgentState) => state === 'ok' || state === 'l
 
 export const AGENT_STATE_MESSAGES: Record<AgentState, string> = {
   closed: 'このアイテムは今は開けません。',
-  off: '管理者が有効にするまで使えません。',
+  off: '教師が有効にするまで使えません。',
   unset: '使える期間が決まっていないため、まだ使えません。',
   before: 'まだ使える期間になっていません。',
   after: '使える期間は終わりました。',
