@@ -207,17 +207,22 @@ export type AgentItemRow = {
 export type AgentManageView = { spent: number; users: AgentUserUsage[]; tokens: number }
 
 /** アイテムの画面と編集画面に出す、コーディングエージェントの設定と、見ている人の状態 */
-export type AgentView = { settings: AgentSettings; state: AgentState; usage: number; manage?: AgentManageView }
+export type AgentView = { settings: AgentSettings; state: AgentState; usage: number; periodEnded: boolean; manage?: AgentManageView }
+
+/** 使える期間が終わっていれば、期間を変えられない */
+export const isAgentPeriodEnded = ({ closesAt }: { closesAt: number | null }, now: number) => closesAt !== null && now >= closesAt
 
 /** manages は、見ている人がコースを編集できるとき true */
 export function agentViewOf(store: AgentStore, userId: number, manages: boolean): AgentView {
   const settings = store.settings()
   const used = store.used(userId)
   const spent = store.spent()
+  const now = Math.floor(Date.now() / 1000)
   return {
     settings,
-    state: agentState(settings, { used, spent }, Math.floor(Date.now() / 1000)),
+    state: agentState(settings, { used, spent }, now),
     usage: usagePercent(used, settings.userLimit),
+    periodEnded: isAgentPeriodEnded(settings, now),
     manage: manages ? { spent, users: store.usageByUser(), tokens: store.tokenCount() } : undefined,
   }
 }
@@ -227,7 +232,7 @@ export function agentState(s: AgentSettings, { used, spent }: { used: number; sp
   if (!s.configured) return 'off'
   if (s.opensAt === null || s.closesAt === null) return 'unset'
   if (now < s.opensAt) return 'before'
-  if (now >= s.closesAt) return 'after'
+  if (isAgentPeriodEnded(s, now)) return 'after'
   if (spent >= s.totalLimit) return 'total'
   if (used >= s.userLimit) return 'limit'
   return 'ok'

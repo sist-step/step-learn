@@ -25,6 +25,7 @@ import { Icon } from '../../../components/icons'
 import { MarkdownEditor } from '../../../components/markdown'
 import { useStyle } from '../../../components/style'
 import { Alert, Chip, EmptyState, Progress, formatDateTime } from '../../../components/ui'
+import { formatDateTimeInput } from '../../../lib/course-period'
 
 const formatUsd = (usd: number) => `$${usd.toFixed(usd > 0 && usd < 0.1 ? 4 : 2)}`
 
@@ -133,14 +134,41 @@ export const AgentInstructionsField = ({ value, error, id = 'f-instructions' }: 
   />
 )
 
-type PeriodProps = { opensAt: string; closesAt: string; userLimit: string; errors: FieldErrors; idPrefix?: string }
+type PeriodProps = {
+  opensAt: string
+  closesAt: string
+  userLimit: string
+  /** 使える期間が終わっていて、期間を変えられない（features/agent/agent.ts の isAgentPeriodEnded） */
+  ended: boolean
+  errors: FieldErrors
+  idPrefix?: string
+}
 
 const PERIOD_DESCRIPTION = `学生は、この期間のあいだだけ VS Code で使えます。長さは ${MAX_AGENT_PERIOD / 3600} 時間までです。`
 
-const PeriodInputs = ({ opensAt, closesAt, userLimit, errors, idPrefix = 'f' }: PeriodProps) => (
+/** 終わった期間。入力欄にせず、検証を通すためだけに隠し欄で送る（保存では保存済みの値を使う） */
+const EndedPeriod = ({ opensAt, closesAt }: Pick<PeriodProps, 'opensAt' | 'closesAt'>) => (
+  <fieldset class="field">
+    <legend>使える期間</legend>
+    <p class="agent-period">
+      {formatDateTimeInput(opensAt)} 〜 {formatDateTimeInput(closesAt)}
+    </p>
+    <p class="field-hint">期間が終わったため、変えられません。</p>
+    <input type="hidden" name="opens_at" value={opensAt} />
+    <input type="hidden" name="closes_at" value={closesAt} />
+  </fieldset>
+)
+
+const PeriodInputs = ({ opensAt, closesAt, userLimit, ended, errors, idPrefix = 'f' }: PeriodProps) => (
   <div class="stack">
-    <DateTimeField label="開始日時" name="opens_at" id={`${idPrefix}-opens_at`} value={opensAt} error={errors.opens_at} />
-    <DateTimeField label="終了日時" name="closes_at" id={`${idPrefix}-closes_at`} value={closesAt} error={errors.closes_at} />
+    {ended ? (
+      <EndedPeriod opensAt={opensAt} closesAt={closesAt} />
+    ) : (
+      <>
+        <DateTimeField label="開始日時" name="opens_at" id={`${idPrefix}-opens_at`} value={opensAt} error={errors.opens_at} />
+        <DateTimeField label="終了日時" name="closes_at" id={`${idPrefix}-closes_at`} value={closesAt} error={errors.closes_at} />
+      </>
+    )}
     <TextField
       label="1 人あたりの上限（USD）"
       name="user_limit"
