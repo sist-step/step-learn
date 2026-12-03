@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { credentialStampOf } from '../../lib/auth'
 import { grader } from './code-grading'
 import { codeStore, getCodeItem } from './code-items'
-import type { CourseAccess } from '../../lib/courses'
+import { coursePathOf, type CourseAccess } from '../../lib/courses'
 import { db } from '../../lib/db'
 import { findUser, itemIdOfRef, openItem, openItemFor, type OpenedItem } from '../../lib/item-access'
 import { completions } from '../../lib/schema'
@@ -40,8 +40,8 @@ function completionOf(userId: number, itemId: number, access: CourseAccess, comp
 export const backend: CodeBackend = {
   grader,
   stampOf: credentialStampOf,
-  pageUrl: (courseId, itemId) => `/courses/${courseId}/items/${itemId}/code`,
-  itemUrl: (courseId, itemId) => `/courses/${courseId}/items/${itemId}`,
+  pageUrl: (courseId, itemId) => `${coursePathOf(courseId)}/items/${itemId}/code`,
+  itemUrl: (courseId, itemId) => `${coursePathOf(courseId)}/items/${itemId}`,
   async resolve(c) {
     const opened = await openItem(c, 'code')
     const found = opened && codeOf(opened)

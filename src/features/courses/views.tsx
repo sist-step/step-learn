@@ -43,6 +43,7 @@ import { Chip, EmptyState, formatDateTime, PageHeader, TabPanel } from '../../co
 import { CourseCard, shownByDefault, type CourseCardData } from '../../components/course'
 import type { CourseAvailability } from '../../lib/availability'
 import { courseImageUrl, type CourseImageKind } from '../../lib/course-images'
+import { coursePath } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
 import { MAX_IMAGE_SIZE } from '../../lib/images'
 import { fileOpening } from '../../lib/preview'
@@ -186,6 +187,7 @@ function periodText(state: PeriodState) {
 const ItemRow = ({
   item,
   courseId,
+  courseUrl,
   done,
   sharing,
   completion,
@@ -198,6 +200,8 @@ const ItemRow = ({
 }: {
   item: ItemLite
   courseId: number
+  /** コースのページの URL（coursePath） */
+  courseUrl: string
   done: boolean
   sharing: boolean
   completion: Completion | null
@@ -212,7 +216,7 @@ const ItemRow = ({
   /** 提出・回答・利用の期間があるアイテムの、今の状態 */
   period: PeriodState | null
 }) => {
-  const base = `/courses/${courseId}/items/${item.id}`
+  const base = `${courseUrl}/items/${item.id}`
   const locked = restriction?.open === false
   const tracked = completion && completion !== 'none'
   const external = item.type === 'link' && item.linkTarget !== 'embed'
@@ -584,6 +588,7 @@ const SectionEditBar = ({ courseId, section }: { courseId: number; section: Sect
 
 type ItemRowContext = {
   courseId: number
+  courseUrl: string
   done: Set<number>
   sharing: Set<number>
   tracking: boolean
@@ -601,6 +606,7 @@ const ItemRows = ({ list, ctx }: { list: ItemLite[]; ctx: ItemRowContext }) => (
       <ItemRow
         item={it}
         courseId={ctx.courseId}
+        courseUrl={ctx.courseUrl}
         done={ctx.done.has(it.id)}
         sharing={ctx.sharing.has(it.id)}
         completion={ctx.tracking ? it.completion : null}
@@ -728,7 +734,19 @@ export const CoursePage = ({
   const trackedItems = visibleItems.filter(isTracked)
   const openable = (it: ItemLite) => availability.items.get(it.id)?.open !== false
   const ordered = visibleItems.filter(openable)
-  const ctx: ItemRowContext = { courseId: id, done, sharing, tracking, isStudent, manage, availability, folders, periods, now }
+  const ctx: ItemRowContext = {
+    courseId: id,
+    courseUrl: coursePath(access.course),
+    done,
+    sharing,
+    tracking,
+    isStudent,
+    manage,
+    availability,
+    folders,
+    periods,
+    now,
+  }
   // 開けないサブセクションの中身を出さないのは、セクションと同じく、条件を満たすまでは名前と条件だけを見せるため
   const listedEntries = (entries: TreeEntry<Section, ItemLite>[]) =>
     entries.flatMap((e): TreeEntry<Section, ItemLite>[] => {
@@ -805,7 +823,7 @@ export const CoursePage = ({
           isStudent &&
           nextItem && (
             <div class="course-next">
-              <Button href={`/courses/${id}/items/${nextItem.id}`} variant="primary" iconEnd="chevronRight">
+              <Button href={`${coursePath(access.course)}/items/${nextItem.id}`} variant="primary" iconEnd="chevronRight">
                 {todayNext ? '今日の回へ' : nextActionLabel(doneCount)}
               </Button>
               <span class="course-next-meta muted small truncate">次: {nextItem.title}</span>
@@ -1053,7 +1071,7 @@ export const SettingsPage = ({ access, values, errors }: { access: CourseAccess;
               values={values}
               errors={errors}
               submitLabel="変更を保存"
-              cancelHref={`/courses/${id}`}
+              cancelHref={coursePath(access.course)}
             />
 
             <CourseImageCard courseId={id} kind="icon" imageKey={access.course.iconImage} />

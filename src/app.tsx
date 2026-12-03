@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { secureHeaders } from 'hono/secure-headers'
+import { getPath } from 'hono/utils/url'
 import { Button } from './components/button'
 import { AppShell, AuthShell } from './components/layout'
 import { EmptyState } from './components/ui'
@@ -8,7 +9,7 @@ import { session } from './lib/auth'
 import { AGENT_BODY_LIMIT } from './features/agent/agent'
 import { SYNC_BODY_LIMIT } from './features/bundle/bundle-sync'
 import { isAiTeacher } from './features/ai/ai-usage'
-import { homePath, touchCourse } from './lib/courses'
+import { coursePathOf, getCourseAccess, homePath, toCourseIdPath, touchCourse } from './lib/courses'
 import { csrfGuard, flashMiddleware, limitBody, readFields, redirectWith } from './lib/http'
 import { operationLog, recordPrefetchedView } from './lib/operation-log'
 import { FILE_TOO_LARGE, MAX_FILE_SIZE } from './lib/storage'
@@ -35,7 +36,8 @@ import survey from './features/survey'
 import collab from './features/collab'
 import screen from './features/screen'
 
-const app = new Hono<AppEnv>()
+// URL の名前を各ルートで ID に引き直さないのは、/courses/:id の下のすべてのハンドラと、ID でパスを見る操作ログ・画面の再読み込みを書き換えることになるため
+const app = new Hono<AppEnv>({ getPath: (request) => toCourseIdPath(getPath(request)) })
 
 // 全員に同じ上限をかけないのは、ログインしていなくても POST できるので、教材ファイル並みの大きさを受け付けると誰でもメモリを使わせられるため
 const guestBodyLimit = limitBody(64 * 1024)
@@ -83,10 +85,22 @@ app.post('/courses/:id/*', async (c, next) => {
   if (c.var.user && Number.isSafeInteger(id) && c.res.status < 400 && !PERSONAL_POST.test(c.req.path)) touchCourse(id)
 })
 
+// ID の URL を開いた画面を URL の名前の URL へ移すのは、ブックマークや前に配ったリンクから開いても、アドレスバーとそこからたどるリンクを URL の名前にそろえるため
+// 画面の HTML だけにするのは、画像や JSON の要求まで移すと、そのたびに往復が 1 回増えるため
+app.get('/courses/:id/*', async (c, next) => {
+  const raw = /^\/courses\/(\d+)(.*)$/.exec(new URL(c.req.url).pathname)
+  if (!raw || !c.var.user || !c.req.header('accept')?.includes('text/html')) return next()
+  const id = Number(raw[1])
+  // コースを開けない人を移さないのは、移した先の URL の名前から、開けないコースがあることを知られるため
+  const path = (await getCourseAccess(c, id)) && coursePathOf(id)
+  if (!path || path === `/courses/${id}`) return next()
+  return c.redirect(path + raw[2] + new URL(c.req.url).search)
+})
+
 app.use(operationLog)
 app.post('/views', async (c) => {
   const fields = await readFields(c, 'viewed')
-  if (fields) recordPrefetchedView(c, fields.path)
+  if (fields) recordPrefetchedView(c, toCourseIdPath(fields.path))
   return c.body(null, 204)
 })
 

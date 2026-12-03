@@ -3,6 +3,7 @@ import { Block, Stat, Stats } from '../../components/card'
 import { AppShell } from '../../components/layout'
 import { Styles } from '../../components/style'
 import { Alert, Avatar, Breadcrumbs, EmptyState, PageHeader, Person, formatDateTime, userMeta } from '../../components/ui'
+import { coursePath } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
 import { SurveyAnswerList, SurveySummaryList } from './components/survey'
 import type { SurveyAnswer, SurveyQuestionSummary, SurveySettings } from './survey'
@@ -35,7 +36,7 @@ export const ResultsPage = ({
     <Breadcrumbs
       items={[
         { href: '/courses', label: 'コース一覧' },
-        { href: `/courses/${access.course.id}`, label: access.course.title },
+        { href: coursePath(access.course), label: access.course.title },
         { href: pageUrl, label: item.title },
         { label: '結果' },
       ]}

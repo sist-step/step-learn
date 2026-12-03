@@ -6,14 +6,15 @@ import { Icon } from '../../components/icons'
 import { AppShell } from '../../components/layout'
 import { Styles } from '../../components/style'
 import { Avatar, EmptyState, Person, TabPanel, userMeta } from '../../components/ui'
+import { coursePath } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
 import type { FieldErrors } from '../../lib/forms'
 import { COURSE_ROLE_LABELS, type CourseRole } from '../../lib/types'
 
 export type GroupRow = { id: number; name: string; members: number }
 
-const BackToParticipants = ({ courseId }: { courseId: number }) => (
-  <a href={`/courses/${courseId}/participants`} class="back-link">
+const BackToParticipants = ({ courseUrl }: { courseUrl: string }) => (
+  <a href={`${courseUrl}/participants`} class="back-link">
     <Icon name="chevronLeft" size={16} />
     参加者
   </a>
@@ -30,19 +31,19 @@ export const GroupsPage = ({
   name?: string
   errors?: FieldErrors
 }) => {
-  const id = access.course.id
+  const courseUrl = coursePath(access.course)
   return (
     <AppShell tone={access.course.color}>
       <Styles use={['/src/features/groups/groups.css']} />
       <CourseHeader access={access} tab="participants" />
       <TabPanel>
         <div class="stack">
-          <BackToParticipants courseId={id} />
+          <BackToParticipants courseUrl={courseUrl} />
           <Card
             heading="グループを作成"
             description="作ったグループに参加者を入れると、アクセス制限の条件にできます。1 人が複数のグループに入れます。"
           >
-            <form method="post" action={`/courses/${id}/groups`} class="group-create" data-loading-form {...validateWith('courseGroup')}>
+            <form method="post" action={`${courseUrl}/groups`} class="group-create" data-loading-form {...validateWith('courseGroup')}>
               <TextField
                 label="グループ名"
                 name="name"
@@ -64,14 +65,14 @@ export const GroupsPage = ({
                 {groups.map((g) => (
                   <tr>
                     <td>
-                      <a href={`/courses/${id}/groups/${g.id}`} class="strong">
+                      <a href={`${courseUrl}/groups/${g.id}`} class="strong">
                         {g.name}
                       </a>
                     </td>
                     <td class="num muted">{g.members}</td>
                     <td>
                       <div class="row-actions">
-                        <IconButton href={`/courses/${id}/groups/${g.id}`} icon="pencil" label={`「${g.name}」を編集`} title="編集" />
+                        <IconButton href={`${courseUrl}/groups/${g.id}`} icon="pencil" label={`「${g.name}」を編集`} title="編集" />
                       </div>
                     </td>
                   </tr>
@@ -133,15 +134,15 @@ export const GroupPage = ({
   name: string
   errors?: FieldErrors
 }) => {
-  const id = access.course.id
-  const action = `/courses/${id}/groups/${group.id}`
+  const courseUrl = coursePath(access.course)
+  const action = `${courseUrl}/groups/${group.id}`
   return (
     <AppShell tone={access.course.color}>
       <Styles use={['/src/features/groups/groups.css']} />
       <CourseHeader access={access} tab="participants" />
       <TabPanel>
         <div class="stack">
-          <a href={`/courses/${id}/groups`} class="back-link">
+          <a href={`${courseUrl}/groups`} class="back-link">
             <Icon name="chevronLeft" size={16} />
             グループ
           </a>
@@ -152,7 +153,7 @@ export const GroupPage = ({
             <MemberList role="student" people={people} checked={members} />
             <MemberList role="teacher" people={people} checked={members} />
             <div class="form-actions">
-              <Button href={`/courses/${id}/groups`} variant="ghost">
+              <Button href={`${courseUrl}/groups`} variant="ghost">
                 キャンセル
               </Button>
               <Button type="submit" variant="primary" data-save-shortcut>

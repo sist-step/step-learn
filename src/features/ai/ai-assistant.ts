@@ -7,7 +7,7 @@ import { aiUploadStore } from './ai-uploads'
 import { pageTarget } from './ai-suggestions'
 import { aiLedger } from './ai-usage'
 import { courseAvailability } from '../../lib/availability'
-import { getCourseAccessFor, isVisibleItem } from '../../lib/courses'
+import { getCourseAccessFor, isVisibleItem, toCourseIdPath } from '../../lib/courses'
 import { db } from '../../lib/db'
 import { aiChats, items } from '../../lib/schema'
 import { ITEM_TYPE_LABELS } from '../../lib/types'
@@ -16,7 +16,7 @@ import type { AiToolContext } from './ai-tool-kit'
 /** 開いている画面を、AI に伝える説明にする。管理していないコースは中身を伝えずパスだけにする */
 export async function pageContext(c: AiToolContext, page: string) {
   const user = c.var.user!
-  const match = page.match(/^\/courses\/(\d+)(?:\/items\/(\d+))?/)
+  const match = toCourseIdPath(page).match(/^\/courses\/(\d+)(?:\/items\/(\d+))?/)
   const access = match && (await getCourseAccessFor(user, Number(match[1])))
   if (!match || !access?.canManage) return `「${page || '/'}」の画面`
   const course = `コース「${access.course.title}」（course_id: ${access.course.id}）`
@@ -41,7 +41,7 @@ const inCourse = (courseId: number, itemId: number) =>
 // コースの下の画面をすべて開けることにしないのは、参加者や編集の画面のように教師にしか開けない画面があり、学生に開けるのはコースのページとアイテムの画面だけのため
 async function canOpenPage(c: AiToolContext, page: string) {
   const user = c.var.user!
-  const target = pageTarget(page)
+  const target = pageTarget(toCourseIdPath(page))
   if (target.kind === 'admin') return user.role === 'admin'
   if (target.kind === 'other') return true
   const access = await getCourseAccessFor(user, target.courseId)

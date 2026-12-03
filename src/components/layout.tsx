@@ -1,5 +1,6 @@
 import type { Child } from 'hono/jsx'
 import { useRequestContext } from 'hono/jsx-renderer'
+import { coursePath } from '../lib/course-path'
 import { ROLE_LABELS, type AppEnv, type Flash } from '../lib/types'
 import { hasEmail } from '../lib/username'
 import { Icon, type IconName } from './icons'
@@ -181,7 +182,7 @@ export const AppShell = ({ children, editable, tone, topbar }: { children: Child
             <span class="rail-heading rail-label">マイコース</span>
             {navCourses.map((nc) => (
               <a
-                href={`/courses/${nc.id}`}
+                href={coursePath(nc)}
                 class={cx('rail-link rail-course', currentCourse === nc.id && 'active')}
                 aria-current={currentCourse === nc.id ? (path === `/courses/${nc.id}` ? 'page' : 'location') : undefined}
                 title={nc.title}

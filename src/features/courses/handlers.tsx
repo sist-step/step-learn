@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, or } from 'drizzle-orm'
+import { and, desc, eq, isNotNull, ne, or } from 'drizzle-orm'
 import type { Context } from 'hono'
 import type { CourseFormValues } from '../../components/course'
 import type { CourseCardData } from '../../components/course'
@@ -14,6 +14,7 @@ import {
   visibleItem,
 } from '../../lib/courses'
 import { courseImagePrefix, type CourseImageKind } from '../../lib/course-images'
+import { COURSE_SLUG_MAX_LENGTH, coursePath } from '../../lib/course-path'
 import { dateInputToUnix, isInPeriod, isUpcoming, unixToDateInput } from '../../lib/course-period'
 import { contains, db } from '../../lib/db'
 import { firstError, validate, type FormValues } from '../../lib/forms'
@@ -31,6 +32,7 @@ import { CoursePage, CoursesPage, SettingsPage, type ItemLite } from './views'
 const courseFormValues = (form: Form): CourseFormValues => ({
   title: field(form, 'title', 120),
   code: field(form, 'code', 30),
+  slug: field(form, 'slug', COURSE_SLUG_MAX_LENGTH),
   summary: field(form, 'summary', 2000),
   color: field(form, 'color', 20),
   completionEnabled: field(form, 'completion_enabled', 1) === '1' ? 1 : 0,
@@ -40,6 +42,7 @@ const courseFormValues = (form: Form): CourseFormValues => ({
 
 const courseValues = (course: Course): CourseFormValues => ({
   ...course,
+  slug: course.slug ?? '',
   startDate: unixToDateInput(course.startAt),
   endDate: unixToDateInput(course.endAt),
 })
@@ -48,12 +51,29 @@ type CourseInput = FormValues<'course'>
 
 const dateColumn = (s: string) => (s ? dateInputToUnix(s) : null)
 
-const courseColumns = ({ completion_enabled: completionEnabled, start_date: startDate, end_date: endDate, ...values }: CourseInput) => ({
+const courseColumns = ({
+  completion_enabled: completionEnabled,
+  start_date: startDate,
+  end_date: endDate,
+  slug,
+  ...values
+}: CourseInput) => ({
   ...values,
+  slug: slug || null,
   completionEnabled,
   startAt: dateColumn(startDate),
   endAt: dateColumn(endDate),
 })
+
+const SLUG_TAKEN = 'この URL はほかのコースで使われています。'
+
+const slugTaken = (slug: string, exceptCourseId?: number) =>
+  !!slug &&
+  !!db
+    .select({ id: courses.id })
+    .from(courses)
+    .where(and(eq(courses.slug, slug), exceptCourseId ? ne(courses.id, exceptCourseId) : undefined))
+    .get()
 
 export async function list(c: Context<AppEnv>) {
   const user = c.var.user!
@@ -62,6 +82,7 @@ export async function list(c: Context<AppEnv>) {
   const results: CourseCardData[] = db
     .select({
       id: courses.id,
+      slug: courses.slug,
       code: courses.code,
       title: courses.title,
       summary: courses.summary,
@@ -99,17 +120,18 @@ export async function create(c: Context<AppEnv>) {
   const result = validate('course', await readForm(c))
   // 入力欄の横にエラーを出さないのは、作成フォームが一覧画面のモーダルにあって描き直せないため
   if (!result.ok) return redirectWith(c, '/courses', firstError(result.errors), 'error')
+  if (slugTaken(result.values.slug)) return redirectWith(c, '/courses', SLUG_TAKEN, 'error')
 
   const course = db.transaction((tx) => {
     const created = tx
       .insert(courses)
       .values({ ...courseColumns(result.values), createdBy: user.id })
-      .returning({ id: courses.id })
+      .returning({ id: courses.id, slug: courses.slug })
       .get()
     tx.insert(sections).values({ courseId: created.id, title: 'はじめに', position: 1 }).run()
     return created
   })
-  return redirectWith(c, `/courses/${course.id}`, 'コースを作成しました。参加者タブから教師と学生を追加しましょう。')
+  return redirectWith(c, coursePath(course), 'コースを作成しました。参加者タブから教師と学生を追加しましょう。')
 }
 
 export async function show(c: Context<AppEnv>) {
@@ -184,7 +206,7 @@ export async function leave(c: Context<AppEnv>) {
 
   if (access.role === 'teacher') {
     const teachers = await db.$count(enrollments, and(eq(enrollments.courseId, id), eq(enrollments.role, 'teacher')))
-    if (teachers <= 1) return redirectWith(c, `/courses/${id}/settings`, '最後の教師はコースから退出できません。', 'error')
+    if (teachers <= 1) return redirectWith(c, `${coursePath(access.course)}/settings`, '最後の教師はコースから退出できません。', 'error')
   }
   db.transaction((tx) => {
     tx.delete(enrollments)
@@ -211,14 +233,20 @@ export async function updateSettings(c: Context<AppEnv>) {
   const id = access.course.id
   const form = await readForm(c)
   const result = validate('course', form)
-  if (!result.ok) {
+  const errors = result.ok ? (slugTaken(result.values.slug, id) ? { slug: SLUG_TAKEN } : null) : result.errors
+  if (!result.ok || errors) {
     c.status(422)
-    return c.render(<SettingsPage access={access} values={courseFormValues(form)} errors={result.errors} />, {
+    return c.render(<SettingsPage access={access} values={courseFormValues(form)} errors={errors ?? undefined} />, {
       title: `設定 - ${access.course.title}`,
     })
   }
-  db.update(courses).set(courseColumns(result.values)).where(eq(courses.id, id)).run()
-  return redirectWith(c, `/courses/${id}/settings`, '設定を保存しました。')
+  const saved = db
+    .update(courses)
+    .set(courseColumns(result.values))
+    .where(eq(courses.id, id))
+    .returning({ id: courses.id, slug: courses.slug })
+    .get()
+  return redirectWith(c, `${coursePath(saved ?? access.course)}/settings`, '設定を保存しました。')
 }
 
 const COURSE_IMAGE_LABELS: Record<CourseImageKind, string> = { hero: 'ヒーロー画像', icon: 'コースアイコン' }
@@ -247,7 +275,7 @@ export async function updateCourseImage(c: Context<AppEnv>) {
   const kind = imageKind(c)
   const access = id && kind && (await getCourseAccess(c, id))
   if (!kind || !access || !access.canManage) return c.notFound()
-  const back = `/courses/${id}/settings`
+  const back = `${coursePath(access.course)}/settings`
   const form = validate('image', await readForm(c))
   if (!form.ok) return redirectWith(c, back, firstError(form.errors), 'error')
   const result = await putImage(courseImagePrefix(id, kind), form.values.image)
@@ -266,7 +294,7 @@ export async function removeCourseImage(c: Context<AppEnv>) {
   if (!kind || !access || !access.canManage) return c.notFound()
   db.update(courses).set(imageColumn(kind, null)).where(eq(courses.id, id)).run()
   inBackground(deleteKeys([currentImage(access.course, kind)]))
-  return redirectWith(c, `/courses/${id}/settings`, `${COURSE_IMAGE_LABELS[kind]}を削除しました。`, 'info')
+  return redirectWith(c, `${coursePath(access.course)}/settings`, `${COURSE_IMAGE_LABELS[kind]}を削除しました。`, 'info')
 }
 
 export async function remove(c: Context<AppEnv>) {

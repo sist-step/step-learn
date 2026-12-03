@@ -1,4 +1,4 @@
-import { getCourseAccessFor } from '../../lib/courses'
+import { coursePathOf, getCourseAccessFor } from '../../lib/courses'
 import { findUser, getItemOfType, itemIdOfRef, openItem } from '../../lib/item-access'
 import { PRESENTATION_REF_PREFIX as REF_PREFIX, presentationStore } from './presentation-items'
 import type { PresentationBackend } from './handlers'
@@ -6,7 +6,7 @@ import type { PresentationBackend } from './handlers'
 /** 通常モード: PDF と公開の状態を step-learn.db に置き、権限をコースの参加者から確かめる */
 export const backend: PresentationBackend = {
   keyPrefix: (courseId) => `courses/${courseId}/`,
-  itemUrl: (courseId, itemId) => `/courses/${courseId}/items/${itemId}`,
+  itemUrl: (courseId, itemId) => `${coursePathOf(courseId)}/items/${itemId}`,
   async resolve(c) {
     const opened = await openItem(c, 'presentation')
     if (!opened) return null

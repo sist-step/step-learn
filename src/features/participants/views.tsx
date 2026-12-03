@@ -6,6 +6,7 @@ import { AppShell } from '../../components/layout'
 import { MenuItem, Modal, Popover } from '../../components/overlay'
 import { Styles } from '../../components/style'
 import { Avatar, Chip, EmptyState, Person, Progress, TabPanel, formatDate, userMeta } from '../../components/ui'
+import { coursePath } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
 import { COURSE_ROLE_LABELS, type CourseRole } from '../../lib/types'
 
@@ -219,7 +220,7 @@ export const ParticipantsPage = ({
         tabActions={
           access.canManage && (
             <>
-              <Button href={`/courses/${id}/groups`} variant="ghost" icon="userGroup">
+              <Button href={`${coursePath(access.course)}/groups`} variant="ghost" icon="userGroup">
                 グループ
               </Button>
               <AddParticipant courseId={id} />

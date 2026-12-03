@@ -253,6 +253,7 @@ export const session = createMiddleware<AppEnv>(async (c, next) => {
       db
         .select({
           id: courses.id,
+          slug: courses.slug,
           title: courses.title,
           color: courses.color,
           iconImage: courses.iconImage,
@@ -267,7 +268,7 @@ export const session = createMiddleware<AppEnv>(async (c, next) => {
         .all()
         .filter((course) => isInPeriod(course))
         .slice(0, 12)
-        .map(({ id, title, color, iconImage }) => ({ id, title, color, iconImage })),
+        .map(({ id, slug, title, color, iconImage }) => ({ id, slug, title, color, iconImage })),
     )
   }
 

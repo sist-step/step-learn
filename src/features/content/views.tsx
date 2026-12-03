@@ -57,6 +57,7 @@ import type { OpenRouterModelInfo } from '../ai/ai-models'
 import { bundleBase } from '../bundle/bundle'
 import { isFinalized, type CodeFiles, type CodeLanguage, type CodeStage, type Goal, type Judge } from '../code/code'
 import { unixToDateTimeInput } from '../../lib/course-period'
+import { coursePath, type CourseRef } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
 import type { FieldErrors } from '../../lib/forms'
 import { presentationBase } from '../presentation/presentation'
@@ -128,7 +129,7 @@ const NO_RESTRICTION: RestrictedOutline = { locked: new Set(), hidden: new Set()
 
 export const TEXT_PREVIEW_MAX = 200 * 1024
 
-export const editUrl = (courseId: number, sectionId?: number) => `/courses/${courseId}${sectionId ? `#section-${sectionId}` : ''}`
+export const editUrl = (course: CourseRef, sectionId?: number) => `${coursePath(course)}${sectionId ? `#section-${sectionId}` : ''}`
 
 const hostName = (url: string) => {
   try {
@@ -195,8 +196,9 @@ export const ItemEditPage = ({
   values?: Partial<ItemInput> & { hidden?: number; sectionId?: number; completion?: string }
   errors?: FieldErrors
 }) => {
-  const courseId = access.course.id
-  const base = `/courses/${courseId}/items/${item.id}`
+  const course = access.course
+  const courseId = course.id
+  const base = `${coursePath(course)}/items/${item.id}`
   const v = {
     title: item.title,
     body: item.body,
@@ -234,8 +236,8 @@ export const ItemEditPage = ({
   const section = sections.find((s) => s.id === item.sectionId)
   const crumbs = [
     { href: '/courses', label: 'コース一覧' },
-    { href: `/courses/${courseId}`, label: access.course.title },
-    ...(section ? [{ href: editUrl(courseId, section.id), label: sectionLabel(sections, section.id) }] : []),
+    { href: coursePath(course), label: course.title },
+    ...(section ? [{ href: editUrl(course, section.id), label: sectionLabel(sections, section.id) }] : []),
   ]
   const lost = `${bundle ? '配布するファイルと、' : presentation ? 'PDF と、' : folder ? '置いたファイルと、' : ''}学生の${code ? '提出と' : bundle ? '変更履歴と' : agent ? '利用状況と' : quiz ? '受験の記録と' : survey ? '回答と' : collab || publication ? 'ファイルと' : ''}完了記録も消え、元に戻せません。`
   return (
@@ -463,7 +465,8 @@ export const ItemPage = ({
   const id = access.course.id
   const isStudent = access.role === 'student'
   const isDone = done.has(item.id)
-  const base = `/courses/${id}/items`
+  const courseUrl = coursePath(access.course)
+  const base = `${courseUrl}/items`
   const fileUrl = `${base}/${item.id}/file`
   const opening = item.type === 'file' ? fileOpening(item) : null
   const preview = opening?.preview ?? null
@@ -519,7 +522,7 @@ export const ItemPage = ({
     <Breadcrumbs
       items={[
         { href: '/courses', label: 'コース一覧' },
-        { href: `/courses/${id}`, label: access.course.title },
+        { href: courseUrl, label: access.course.title },
       ]}
     />
   )
@@ -528,7 +531,7 @@ export const ItemPage = ({
       <header class="reader-head">
         {section && position > 0 && (
           <span class="eyebrow">
-            <a href={editUrl(id, section.id)}>{sectionTitle}</a> · {position} / {siblings.length}
+            <a href={editUrl(access.course, section.id)}>{sectionTitle}</a> · {position} / {siblings.length}
           </span>
         )}
         <ItemIcon type={item.type} />
@@ -550,8 +553,10 @@ export const ItemPage = ({
 
   const barCrumbs = [
     { href: '/courses', label: 'コース一覧' },
-    { href: `/courses/${id}`, label: access.course.title },
-    ...(section && position > 0 ? [{ href: editUrl(id, section.id), label: `${sectionTitle} · ${position} / ${siblings.length}` }] : []),
+    { href: courseUrl, label: access.course.title },
+    ...(section && position > 0
+      ? [{ href: editUrl(access.course, section.id), label: `${sectionTitle} · ${position} / ${siblings.length}` }]
+      : []),
   ]
   const hiddenNote =
     access.canManage && isHidden(item) ? `${item.hidden ? 'このアイテム' : 'このアイテムのセクション'}は学生に非表示です。` : undefined
@@ -798,7 +803,7 @@ export const ItemPage = ({
                 </span>
               </a>
             )}
-            <a href={next ? navHref(next) : `/courses/${id}`} class="pager-link pager-next">
+            <a href={next ? navHref(next) : courseUrl} class="pager-link pager-next">
               <span class="pager-text">
                 <span class="pager-label muted small">{next ? '次へ' : 'コースへ'}</span>
                 <span class="pager-title truncate">{next ? next.title : access.course.title}</span>
@@ -812,7 +817,7 @@ export const ItemPage = ({
 
         <aside class="reader-outline" aria-label="コースの目次">
           <div class="outline-head">
-            <a href={`/courses/${id}`} class="strong truncate">
+            <a href={courseUrl} class="strong truncate">
               {access.course.title}
             </a>
             {isStudent && tracked.length > 0 && (
