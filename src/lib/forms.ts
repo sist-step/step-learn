@@ -16,6 +16,7 @@ import {
 import { COLLAB_KINDS, COLLAB_SCOPES } from '../features/collab/collab'
 import { checkNames, checkPrefix, parseNames } from '../features/admin/user-batch'
 import { readSurveyForm } from '../features/survey/survey'
+import { COURSE_SLUG_MAX_LENGTH, isCourseSlug } from './course-path'
 import { dateInputToUnix, dateTimeInputToUnix, isDateInput, isDateTimeInput } from './course-period'
 import { checkPassword } from './password'
 import { isMediaFile, isOpenableFile } from './preview'
@@ -142,10 +143,24 @@ const setPassword = z.object({ password: newPassword() })
 const date = (label: string) =>
   z.pipe(trimmed(), z.string().check(rule((s: string) => (!s || isDateInput(s) ? null : `${label}が正しくありません。`))))
 
+const courseSlugError = (s: string) =>
+  !s || isCourseSlug(s)
+    ? null
+    : /^\d+$/.test(s)
+      ? 'URL を数字だけにはできません。'
+      : 'URL は半角の英小文字・数字と、間に入れるハイフンで入力してください。'
+
 const course = z
   .object({
     title: text('コース名', 120, { required: true }),
     code: text('コースコード', 30),
+    slug: z.pipe(
+      z.pipe(
+        text('URL', COURSE_SLUG_MAX_LENGTH),
+        z.transform((s: string) => s.toLowerCase()),
+      ),
+      z.string().check(rule(courseSlugError)),
+    ),
     summary: text('概要', 2000),
     color: choice(COURSE_COLORS, 'cyan'),
     completion_enabled: flag(),

@@ -1,6 +1,7 @@
 import { and, eq, isNotNull, or } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { RequestContext } from 'hono/jsx-renderer'
+import { coursePath } from '../../lib/course-path'
 import { getCourseAccess, manageAccess, trackedDoneCount, trackedItemCount } from '../../lib/courses'
 import { contains, db } from '../../lib/db'
 import { intParam, readFields, redirectWith } from '../../lib/http'
@@ -98,7 +99,7 @@ export async function add(c: Context<AppEnv>) {
   const access = await manageAccess(c)
   if (!access) return c.notFound()
   const id = access.course.id
-  const back = `/courses/${id}/participants`
+  const back = `${coursePath(access.course)}/participants`
   const fields = await readFields(c, 'participant')
   if (!fields) return c.notFound()
   const { user_id: userId, role } = fields
@@ -116,7 +117,7 @@ export async function changeRole(c: Context<AppEnv>) {
   const uid = intParam(c, 'uid')
   if (!access || !uid) return c.notFound()
   const id = access.course.id
-  const back = `/courses/${id}/participants`
+  const back = `${coursePath(access.course)}/participants`
   const fields = await readFields(c, 'courseRole')
   if (!fields) return c.notFound()
   const { role } = fields
@@ -135,7 +136,7 @@ export async function remove(c: Context<AppEnv>) {
   const uid = intParam(c, 'uid')
   if (!access || !uid) return c.notFound()
   const id = access.course.id
-  const back = `/courses/${id}/participants`
+  const back = `${coursePath(access.course)}/participants`
   if (await isLastTeacher(id, uid)) return redirectWith(c, back, 'コースには少なくとも1人の教師が必要です。', 'error')
   db.transaction((tx) => {
     tx.delete(enrollments)

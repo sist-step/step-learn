@@ -1,5 +1,6 @@
 import { credentialStampOf } from '../../lib/auth'
 import { bundleStore, bundleSyncStore } from './bundle-items'
+import { coursePathOf } from '../../lib/courses'
 import { findUser, itemIdOfRef, openItem, openItemFor } from '../../lib/item-access'
 import type { BundleBackend } from './handlers'
 
@@ -8,8 +9,8 @@ const REF_PREFIX = 'item-'
 /** 通常モード: 配布するファイルを step-learn.db に置き、権限をコースの参加者から確かめる */
 export const backend: BundleBackend = {
   keyPrefix: (courseId) => `courses/${courseId}/`,
-  editUrl: (courseId, itemId) => `/courses/${courseId}/items/${itemId}/edit`,
-  itemUrl: (courseId, itemId) => `/courses/${courseId}/items/${itemId}`,
+  editUrl: (courseId, itemId) => `${coursePathOf(courseId)}/items/${itemId}/edit`,
+  itemUrl: (courseId, itemId) => `${coursePathOf(courseId)}/items/${itemId}`,
   async resolve(c) {
     const opened = await openItem(c, 'bundle')
     if (!opened) return null

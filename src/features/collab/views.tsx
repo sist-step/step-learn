@@ -3,6 +3,7 @@ import { CollabWorkspace, OwnerSwitcher, type OwnerChoice } from './components/c
 import { ItemBar } from '../../components/course'
 import { AppShell } from '../../components/layout'
 import { COLLAB_KIND_LABELS, type CollabOwner, type CollabSettings } from './collab'
+import { coursePath } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
 
 /** 共同編集のエディターの画面。アイテムの画面の「開く」から開く */
@@ -43,7 +44,7 @@ export const CollabPage = ({
           type="collab"
           crumbs={[
             { href: '/courses', label: 'コース一覧' },
-            { href: `/courses/${access.course.id}`, label: access.course.title },
+            { href: coursePath(access.course), label: access.course.title },
             { href: itemUrl, label: item.title },
           ]}
           title={`${item.title}（${COLLAB_KIND_LABELS[settings.kind]}）`}

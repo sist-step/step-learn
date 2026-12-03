@@ -4,6 +4,7 @@ import { AppShell } from '../../components/layout'
 import { QuizReview, QuizScoreChip } from './components/quiz'
 import { Styles } from '../../components/style'
 import { Avatar, Breadcrumbs, Chip, EmptyState, PageHeader, Person, formatDateTime, userMeta } from '../../components/ui'
+import { coursePath, type CourseRef } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
 import { QUIZ_KIND_LABELS, quizPercent, type QuizKind, type QuizReviewItem, type QuizScore } from './quiz'
 import type { QuizAttemptSummary, QuizStudent } from './quiz-store'
@@ -22,14 +23,14 @@ export type ResultRow = {
 /** 問題 1 つの正答率。学生ごとのいちばん新しい受験で数える */
 export type QuestionStat = { kind: QuizKind; prompt: string; answered: number; correct: number }
 
-export const resultsUrl = (courseId: number, itemId: number, userId?: number, attemptId?: number) =>
-  `/courses/${courseId}/items/${itemId}/quiz/results${userId ? `/${userId}` : ''}${attemptId ? `?attempt=${attemptId}` : ''}`
+export const resultsUrl = (course: CourseRef, itemId: number, userId?: number, attemptId?: number) =>
+  `${coursePath(course)}/items/${itemId}/quiz/results${userId ? `/${userId}` : ''}${attemptId ? `?attempt=${attemptId}` : ''}`
 
 const crumbs = (access: CourseAccess, item: QuizTarget, pageUrl: string, student?: QuizStudent) => [
   { href: '/courses', label: 'コース一覧' },
-  { href: `/courses/${access.course.id}`, label: access.course.title },
+  { href: coursePath(access.course), label: access.course.title },
   { href: pageUrl, label: item.title },
-  ...(student ? [{ href: resultsUrl(access.course.id, item.id), label: '受験結果' }] : []),
+  ...(student ? [{ href: resultsUrl(access.course, item.id), label: '受験結果' }] : []),
 ]
 
 const percentText = (score: QuizScore) => `${Math.round(quizPercent(score))}%`
@@ -92,7 +93,7 @@ export const ResultsPage = ({
                   avatar={<Avatar name={student.name} />}
                   name={student.name}
                   meta={userMeta(student)}
-                  href={latest ? resultsUrl(access.course.id, item.id, student.id) : undefined}
+                  href={latest ? resultsUrl(access.course, item.id, student.id) : undefined}
                 />
               </td>
               <td class="hide-sm col-submitted">
@@ -113,7 +114,7 @@ export const ResultsPage = ({
               </td>
               <td class="hide-sm col-open">
                 {latest && (
-                  <Button href={resultsUrl(access.course.id, item.id, student.id)} size="sm" iconEnd="chevronRight">
+                  <Button href={resultsUrl(access.course, item.id, student.id)} size="sm" iconEnd="chevronRight">
                     開く
                   </Button>
                 )}
@@ -187,7 +188,7 @@ export const ResultPage = ({
       title={`${student.name} さんの受験`}
       description={`${formatDateTime(attempt.createdAt)} に受験${history.length > 1 ? `（${history.length} 回のうち ${history.length - history.findIndex((h) => h.id === attempt.id)} 回目）` : ''}`}
       actions={
-        <Button href={resultsUrl(access.course.id, item.id)} variant="ghost" icon="chevronLeft">
+        <Button href={resultsUrl(access.course, item.id)} variant="ghost" icon="chevronLeft">
           受験結果の一覧
         </Button>
       }
@@ -197,7 +198,7 @@ export const ResultPage = ({
         <QuizReview
           items={review}
           who="学生"
-          grade={{ action: `${resultsUrl(access.course.id, item.id, student.id)}/grade`, attemptId: attempt.id }}
+          grade={{ action: `${resultsUrl(access.course, item.id, student.id)}/grade`, attemptId: attempt.id }}
         />
       </div>
       <aside class="submission-side stack">
@@ -213,7 +214,7 @@ export const ResultPage = ({
               {history.map((h, i) => (
                 <li>
                   <a
-                    href={resultsUrl(access.course.id, item.id, student.id, h.id)}
+                    href={resultsUrl(access.course, item.id, student.id, h.id)}
                     class={h.id === attempt.id ? 'active' : undefined}
                     aria-current={h.id === attempt.id ? 'page' : undefined}
                   >

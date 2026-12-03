@@ -18,6 +18,7 @@ function toCourse(m: MoodleCourse): Course {
   return {
     id: m.id,
     code: m.shortname,
+    slug: null,
     title: m.fullname,
     summary: toPlainText(m.summary, m.summaryformat),
     color: courseColor(m.id),
@@ -51,6 +52,7 @@ export const isUpcoming = (m: MoodleCourse) => m.upcoming === true
 
 export const toNavCourse = (m: MoodleCourse): NavCourse => ({
   id: m.id,
+  slug: null,
   title: m.fullname,
   color: courseColor(m.id),
   iconImage: null,

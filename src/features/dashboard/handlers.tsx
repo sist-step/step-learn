@@ -15,6 +15,7 @@ export async function show(c: Context<AppEnv>) {
   const results: DashboardCourse[] = db
     .select({
       id: courses.id,
+      slug: courses.slug,
       code: courses.code,
       title: courses.title,
       summary: courses.summary,

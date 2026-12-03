@@ -247,6 +247,7 @@ export async function listCourses(c: Context<AppEnv>) {
   const list: CourseRow[] = db
     .select({
       id: courses.id,
+      slug: courses.slug,
       code: courses.code,
       title: courses.title,
       color: courses.color,
@@ -293,6 +294,7 @@ export async function listLogs(c: Context<AppEnv>) {
       userAgent: operationLogs.userAgent,
       courseId: operationLogs.courseId,
       courseTitle: courses.title,
+      courseSlug: courses.slug,
       userId: operationLogs.userId,
       name: users.name,
       username: users.username,

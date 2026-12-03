@@ -27,6 +27,7 @@ import {
 } from './code'
 import { gradingEnabled, submissionsOf, submitWait, type Grader } from './code-grader'
 import type { CodeSettings, CodeStore, StudentRow, Submission, SubmissionSummary } from './code-store'
+import { coursePath } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
 import { firstError, readConstraints, solutionOf, validate, type FormValues } from '../../lib/forms'
 import { appOrigin, field, intParam, readFields, readForm, readJson, redirectWith, wantsJson } from '../../lib/http'
@@ -344,7 +345,7 @@ export function createCodeHandlers({ resolve, grader, pageUrl, itemUrl, prepareA
     if (!ctx || !startAgain?.(ctx, ctx.userId)) return c.notFound()
     return redirectWith(
       c,
-      `/courses/${ctx.courseId}/items/${ctx.itemId}/edit`,
+      `${coursePath(ctx.access.course)}/items/${ctx.itemId}/edit`,
       'もう一度準備しています。終わると、学生が解けるようになります。',
       'info',
     )
@@ -394,7 +395,7 @@ export function createCodeHandlers({ resolve, grader, pageUrl, itemUrl, prepareA
   async function list(c: C) {
     const ctx = await manage(c)
     if (!ctx) return c.notFound()
-    const { access, store, target, page, settings, courseId, itemId } = ctx
+    const { access, store, target, page, settings, itemId } = ctx
     // 一覧を読む前に求めるのは、あとで求めると、そのあいだの変更を取りこぼすため
     const revision = listRevision(store)
     const rows = studentRows(store)
@@ -417,7 +418,7 @@ export function createCodeHandlers({ resolve, grader, pageUrl, itemUrl, prepareA
         }}
         filter={filter}
         stats={constraintStats(settings.constraints, rows)}
-        live={{ url: `${submissionsUrl(courseId, itemId)}/revision`, revision }}
+        live={{ url: `${submissionsUrl(access.course, itemId)}/revision`, revision }}
         gradingEnabled={gradingEnabled}
       />,
       { title: `提出 - ${target.title}` },
@@ -435,8 +436,8 @@ export function createCodeHandlers({ resolve, grader, pageUrl, itemUrl, prepareA
   async function regradeAll(c: C) {
     const ctx = await manage(c)
     if (!ctx || !gradingEnabled) return c.notFound()
-    const { store, courseId, itemId } = ctx
-    const url = submissionsUrl(courseId, itemId)
+    const { access, store, itemId } = ctx
+    const url = submissionsUrl(access.course, itemId)
     if (!grader.canGrade()) return redirectWith(c, url, 'AI の今月の上限に達しているため、判定できません。', 'error')
     // 教師が判定を変えた提出を除くのは、教師が確かめて直した判定を、AI の判定で消してしまうため
     const targets = studentRows(store).flatMap((r) =>
@@ -486,21 +487,21 @@ export function createCodeHandlers({ resolve, grader, pageUrl, itemUrl, prepareA
   async function review(c: C) {
     const ctx = await studentSubmissions(c)
     if (!ctx) return c.notFound()
-    const { store, courseId, itemId, student, history } = ctx
+    const { access, store, itemId, student, history } = ctx
     const result = validate('codeReview', await readForm(c))
-    if (!result.ok) return redirectWith(c, submissionsUrl(courseId, itemId, student.id), firstError(result.errors), 'error')
+    if (!result.ok) return redirectWith(c, submissionsUrl(access.course, itemId, student.id), firstError(result.errors), 'error')
     const { submission, comment } = result.values
     const target = history.find((h) => h.id === Number(submission))
     if (!target) return c.notFound()
     store.review(target.id, comment)
-    return redirectWith(c, submissionsUrl(courseId, itemId, student.id, target.id), 'コメントを保存しました。')
+    return redirectWith(c, submissionsUrl(access.course, itemId, student.id, target.id), 'コメントを保存しました。')
   }
 
   /** 教師が、AI の判定を制約ごとに変える。学生が頼んでいた確認も済んだことにする */
   async function override(c: C) {
     const ctx = await studentSubmissions(c)
     if (!ctx) return c.notFound()
-    const { store, courseId, itemId, student, history } = ctx
+    const { access, store, itemId, student, history } = ctx
     const form = await readForm(c)
     const fields = validate('codeVerdicts', form)
     const target = fields.ok ? history.find((h) => h.id === fields.values.submission) : undefined
@@ -515,19 +516,19 @@ export function createCodeHandlers({ resolve, grader, pageUrl, itemUrl, prepareA
     })
     store.overrideVerdicts(submission.id, verdicts)
     if (appealStateOf(submission) === 'open') store.closeAppeal(submission.id)
-    return redirectWith(c, submissionsUrl(courseId, itemId, student.id, submission.id), '判定を保存しました。')
+    return redirectWith(c, submissionsUrl(access.course, itemId, student.id, submission.id), '判定を保存しました。')
   }
 
   /** 教師が、学生に頼まれた判定の確認を、判定を変えずに済ませる */
   async function closeAppeal(c: C) {
     const ctx = await studentSubmissions(c)
     if (!ctx) return c.notFound()
-    const { store, courseId, itemId, student, history } = ctx
+    const { access, store, itemId, student, history } = ctx
     const fields = await readFields(c, 'regrade')
     const target = fields && history.find((h) => h.id === fields.submission)
     if (!target || appealStateOf(target) !== 'open') return c.notFound()
     store.closeAppeal(target.id)
-    return redirectWith(c, submissionsUrl(courseId, itemId, student.id, target.id), '確認済みにしました。')
+    return redirectWith(c, submissionsUrl(access.course, itemId, student.id, target.id), '確認済みにしました。')
   }
 
   /**
@@ -626,11 +627,11 @@ export function createCodeHandlers({ resolve, grader, pageUrl, itemUrl, prepareA
   async function regrade(c: C) {
     const ctx = await studentSubmissions(c)
     if (!ctx || !gradingEnabled) return c.notFound()
-    const { store, courseId, itemId, student, history } = ctx
+    const { access, store, itemId, student, history } = ctx
     const fields = await readFields(c, 'regrade')
     const target = fields && history.find((h) => h.id === fields.submission)
     if (!target) return c.notFound()
-    const url = submissionsUrl(courseId, itemId, student.id, target.id)
+    const url = submissionsUrl(access.course, itemId, student.id, target.id)
     if (target.status === 'pending') return redirectWith(c, url, 'すでに採点しています。', 'info')
     if (!grader.canGrade()) return redirectWith(c, url, 'AI の今月の上限に達しているため、採点できません。', 'error')
     store.setStatus(target.id, 'pending')

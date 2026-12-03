@@ -6,6 +6,7 @@ import { MascotYard } from '../../components/mascot'
 import { Styles } from '../../components/style'
 import { Progress } from '../../components/ui'
 import { CourseIcon, courseInitials, type CourseCardData } from '../../components/course'
+import { coursePath } from '../../lib/course-path'
 import { dateInputToUnix, unixToDateInput } from '../../lib/course-period'
 import { randomTip } from '../../lib/tips'
 
@@ -27,7 +28,7 @@ const isTracked = (course: DashboardCourse) => course.role === 'student' && (cou
 // ---------------------------------------------------------------- マイコース
 
 const CourseRow = ({ course }: { course: DashboardCourse }) => (
-  <a href={`/courses/${course.id}`} class={`dash-row tone-${course.color}`}>
+  <a href={coursePath(course)} class={`dash-row tone-${course.color}`}>
     <CourseIcon course={course} text={courseInitials(course)} class="dot" />
     <span class="dash-row-text">
       <strong class="dash-row-title">{course.title}</strong>
@@ -108,7 +109,7 @@ const Calendar = ({ today, deadlines }: { today: string; deadlines: Deadline[] }
         <ul class="dash-events">
           {deadlines.slice(0, 4).map(({ course, daysLeft }) => (
             <li>
-              <a href={`/courses/${course.id}`} class={`dash-event tone-${course.color}`}>
+              <a href={coursePath(course)} class={`dash-event tone-${course.color}`}>
                 <CourseIcon course={course} text={[...course.title][0]} class="dot" />
                 <span class="dash-event-text">
                   <strong class="truncate">{course.title}</strong>

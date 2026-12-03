@@ -21,6 +21,7 @@ import { bundleBase } from './bundle'
 import type { SyncStudentRow, SyncVersion } from './bundle-sync'
 import { formatBytes } from '../../lib/bytes'
 import type { Student } from '../code/code-store'
+import { coursePath } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
 import { diffHunks, type DiffLine } from '../../lib/diff'
 
@@ -49,7 +50,7 @@ const formatStamp = (unix: number) =>
 
 const crumbs = (access: CourseAccess, item: BundleTarget, itemUrl: string, student?: Student) => [
   { href: '/courses', label: 'コース一覧' },
-  { href: `/courses/${access.course.id}`, label: access.course.title },
+  { href: coursePath(access.course), label: access.course.title },
   { href: itemUrl, label: item.title },
   ...(student && access.canManage ? [{ href: historyUrl(access.course.id, item.id), label: '変更履歴' }] : []),
 ]

@@ -1,5 +1,6 @@
 import { and, eq, ne } from 'drizzle-orm'
 import type { Context } from 'hono'
+import { coursePath } from '../../lib/course-path'
 import { manageAccess, type CourseAccess } from '../../lib/courses'
 import { db } from '../../lib/db'
 import { validate, type FieldErrors } from '../../lib/forms'
@@ -46,7 +47,7 @@ export async function create(c: Context<AppEnv>) {
   // 事前の確認だけに頼らないのは、確認と INSERT の間に同じ名前で作られると UNIQUE 制約違反になるため
   const created = db.insert(courseGroups).values({ courseId, name }).onConflictDoNothing().returning({ id: courseGroups.id }).get()
   if (!created) return invalid({ name: NAME_TAKEN })
-  return redirectWith(c, `/courses/${courseId}/groups/${created.id}`, `「${name}」を作成しました。メンバーを選んでください。`)
+  return redirectWith(c, `${coursePath(access.course)}/groups/${created.id}`, `「${name}」を作成しました。メンバーを選んでください。`)
 }
 
 const candidatesOf = (courseId: number): GroupCandidate[] =>
@@ -102,7 +103,7 @@ export async function update(c: Context<AppEnv>) {
 
   db.update(courseGroups).set({ name }).where(eq(courseGroups.id, group.id)).run()
   setGroupMembers(courseId, group.id, members)
-  return redirectWith(c, `/courses/${courseId}/groups`, `「${name}」を保存しました。`)
+  return redirectWith(c, `${coursePath(access.course)}/groups`, `「${name}」を保存しました。`)
 }
 
 export async function remove(c: Context<AppEnv>) {
@@ -110,5 +111,5 @@ export async function remove(c: Context<AppEnv>) {
   if (!found) return c.notFound()
   const { access, group } = found
   db.delete(courseGroups).where(eq(courseGroups.id, group.id)).run()
-  return redirectWith(c, `/courses/${access.course.id}/groups`, `「${group.name}」を削除しました。`, 'info')
+  return redirectWith(c, `${coursePath(access.course)}/groups`, `「${group.name}」を削除しました。`, 'info')
 }

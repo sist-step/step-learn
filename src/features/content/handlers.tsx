@@ -46,6 +46,7 @@ import { collabStore, getCollabSettings } from '../collab/collab-items'
 import { gradingEnabled, submissionsOf } from '../code/code-grader'
 import { currentJudge, grader, judgeSwitchable, preparer, setJudge } from '../code/code-grading'
 import { codeStore, duplicateCodeItem, getCodeItem, setCodeStage, updateCodeItem } from '../code/code-items'
+import { coursePath } from '../../lib/course-path'
 import { dateTimeInputToUnix, unixToDateTimeInput } from '../../lib/course-period'
 import { db } from '../../lib/db'
 import {
@@ -111,12 +112,14 @@ function presentationSummary(itemId: number): PresentationSummary {
   return { pages: saved.fileKey ? saved.slideIds.length : 0, sourceName: saved.sourceName, exportedAt: saved.exportedAt }
 }
 
+const itemPath = (access: CourseAccess, itemId: number) => `${coursePath(access.course)}/items/${itemId}`
+
 const agentView = (c: Context<AppEnv>, access: CourseAccess, itemId: number) =>
   agentViewOf(agentStore(itemId), c.var.user!.id, access.canManage)
 
 const quizView = (c: Context<AppEnv>, access: CourseAccess, itemId: number) =>
   quizViewOf(quizStore(access.course.id, itemId), getQuizSettings(itemId), {
-    itemUrl: `/courses/${access.course.id}/items/${itemId}`,
+    itemUrl: itemPath(access, itemId),
     userId: c.var.user!.id,
     student: access.role === 'student',
     retake: c.req.query('retake') === '1',
@@ -126,7 +129,7 @@ function collabView(access: CourseAccess, itemId: number): CollabView | undefine
   const settings = getCollabSettings(itemId)
   if (!settings) return undefined
   const students = access.canManage && settings.scope === 'student' ? collabStore(access.course.id, itemId).students() : undefined
-  return { settings, href: `/courses/${access.course.id}/items/${itemId}/collab`, students }
+  return { settings, href: `${itemPath(access, itemId)}/collab`, students }
 }
 
 type KindData<P> = (c: Context<AppEnv>, access: CourseAccess, itemId: number) => Partial<P> | Promise<Partial<P>>
@@ -208,7 +211,7 @@ export async function createSection(c: Context<AppEnv>) {
   const id = access.course.id
   const form = await readForm(c)
   const result = validate('section', form)
-  if (!result.ok) return redirectWith(c, editUrl(id), firstError(result.errors), 'error')
+  if (!result.ok) return redirectWith(c, editUrl(access.course), firstError(result.errors), 'error')
   const placement = validate('sectionParent', form)
   const parent = placement.ok && placement.values.parent_id ? getSection(id, placement.values.parent_id) : undefined
   // サブセクションの中に作らないのは、Moodle と同じく入れ子を 1 段にして、どこに何があるかを見失わないようにするため
@@ -223,7 +226,11 @@ export async function createSection(c: Context<AppEnv>) {
     })
     .returning({ id: sections.id })
     .get()
-  return redirectWith(c, editUrl(id, row.id), inside ? `「${inside.title}」にサブセクションを追加しました。` : 'セクションを追加しました。')
+  return redirectWith(
+    c,
+    editUrl(access.course, row.id),
+    inside ? `「${inside.title}」にサブセクションを追加しました。` : 'セクションを追加しました。',
+  )
 }
 
 export async function updateSection(c: Context<AppEnv>) {
@@ -231,12 +238,12 @@ export async function updateSection(c: Context<AppEnv>) {
   const sid = intParam(c, 'sid')
   if (!access || !sid) return c.notFound()
   const result = validate('section', await readForm(c))
-  if (!result.ok) return redirectWith(c, editUrl(access.course.id, sid), firstError(result.errors), 'error')
+  if (!result.ok) return redirectWith(c, editUrl(access.course, sid), firstError(result.errors), 'error')
   db.update(sections)
     .set({ title: result.values.title, summary: result.values.summary ?? '' })
     .where(and(eq(sections.id, sid), eq(sections.courseId, access.course.id)))
     .run()
-  return redirectWith(c, editUrl(access.course.id, sid), 'セクションを更新しました。')
+  return redirectWith(c, editUrl(access.course, sid), 'セクションを更新しました。')
 }
 
 export async function moveSection(c: Context<AppEnv>) {
@@ -251,7 +258,7 @@ export async function moveSection(c: Context<AppEnv>) {
     { kind: 'section', id: section.id },
     fields.dir,
   )
-  return c.redirect(editUrl(access.course.id, section.id), 303)
+  return c.redirect(editUrl(access.course, section.id), 303)
 }
 
 /** サブセクションを、ドラッグで同じセクションの中か別のセクションへ移す */
@@ -269,7 +276,7 @@ export async function placeSection(c: Context<AppEnv>) {
     .run()
   const before = beforeRef(fields)
   if (before) placeBefore(sectionEntries(target.id), { kind: 'section', id: section.id }, before)
-  return c.redirect(editUrl(access.course.id, section.id), 303)
+  return c.redirect(editUrl(access.course, section.id), 303)
 }
 
 // トグルにせず値を送らせるのは、二重送信や古い画面からの送信で意図と逆の状態になるのを避けるため
@@ -289,7 +296,7 @@ export async function setSectionHidden(c: Context<AppEnv>) {
     .returning({ title: sections.title })
     .get()
   if (!section) return c.notFound()
-  return redirectWith(c, editUrl(access.course.id, sid), hiddenMessage(section.title, hidden), 'info')
+  return redirectWith(c, editUrl(access.course, sid), hiddenMessage(section.title, hidden), 'info')
 }
 
 export async function removeSection(c: Context<AppEnv>) {
@@ -305,7 +312,7 @@ export async function removeSection(c: Context<AppEnv>) {
   })
   deleteStoredFiles(files)
   const back = section.parentId ?? undefined
-  return redirectWith(c, editUrl(access.course.id, back), `${section.parentId ? 'サブセクション' : 'セクション'}を削除しました。`, 'info')
+  return redirectWith(c, editUrl(access.course, back), `${section.parentId ? 'サブセクション' : 'セクション'}を削除しました。`, 'info')
 }
 
 // ---------------------------------------------------------------- アイテム作成・更新
@@ -403,13 +410,13 @@ export async function createItem(c: Context<AppEnv>) {
   const sectionId = placement.ok ? placement.values.section_id : 0
   if (!placement.ok || !getSection(courseId, sectionId)) return c.notFound()
   const result = validate('item', form)
-  if (!result.ok) return redirectWith(c, editUrl(courseId, sectionId), firstError(result.errors), 'error')
+  if (!result.ok) return redirectWith(c, editUrl(access.course, sectionId), firstError(result.errors), 'error')
   const { type, hidden, language, collab_kind: collabKind, collab_scope: collabScope, ...input } = result.values
   if (type === 'code' && !availableCodeLanguages.includes(language))
-    return redirectWith(c, editUrl(courseId, sectionId), `${CODE_LANGUAGE_LABELS[language]} は選べません。`, 'error')
+    return redirectWith(c, editUrl(access.course, sectionId), `${CODE_LANGUAGE_LABELS[language]} は選べません。`, 'error')
   const file = type === 'file' && isFile(input.file) ? input.file : null
   const uploadError = await uploadProblem(file)
-  if (uploadError) return redirectWith(c, editUrl(courseId, sectionId), uploadError, 'error')
+  if (uploadError) return redirectWith(c, editUrl(access.course, sectionId), uploadError, 'error')
 
   const stored = file && (await putCourseFile(courseId, file))
   const id = insertItem({
@@ -428,11 +435,11 @@ export async function createItem(c: Context<AppEnv>) {
     code: { language },
     collab: { kind: collabKind, scope: collabScope },
   })
-  const itemUrl = `/courses/${courseId}/items/${id}`
+  const itemUrl = itemPath(access, id)
   const after = ITEM_KINDS[type].afterCreate
   if (after)
     return redirectWith(c, after.page === 'edit' ? `${itemUrl}/edit` : itemUrl, `「${input.title}」を追加しました。${after.message}`)
-  const next = placement.values.after === 'view' ? itemUrl : editUrl(courseId, sectionId)
+  const next = placement.values.after === 'view' ? itemUrl : editUrl(access.course, sectionId)
   return redirectWith(c, next, `「${input.title}」を追加しました。`)
 }
 
@@ -530,7 +537,7 @@ export async function updateItem(c: Context<AppEnv>) {
     if (stored) inBackground(deleteKeys([stored.key]))
     return redirectWith(
       c,
-      `/courses/${courseId}/items/${iid}/edit`,
+      `${itemPath(access, iid)}/edit`,
       '保存している間に、別の画面でアイテムが変わりました。開き直してから、もう一度保存してください。',
       'error',
     )
@@ -565,11 +572,7 @@ export async function updateItem(c: Context<AppEnv>) {
       setCodeStage(iid, 'preparing')
       preparer.start(iid, c.var.user!.id)
       touchCourse(courseId)
-      return redirectWith(
-        c,
-        `/courses/${courseId}/items/${iid}/edit`,
-        '保存して問題を確定しました。準備が終わると、学生が解けるようになります。',
-      )
+      return redirectWith(c, `${itemPath(access, iid)}/edit`, '保存して問題を確定しました。準備が終わると、学生が解けるようになります。')
     }
   }
   if (agentModel && 'model' in agentModel)
@@ -615,7 +618,7 @@ export async function updateItem(c: Context<AppEnv>) {
       forceDownload: input.force_download,
     })
   if (stored && item.fileKey) inBackground(deleteKeys([item.fileKey]))
-  return redirectWith(c, `/courses/${courseId}/items/${iid}/edit`, '保存しました。')
+  return redirectWith(c, `${itemPath(access, iid)}/edit`, '保存しました。')
 }
 
 /** 確定したコーディング問題の準備をやり直す。失敗したときと、準備中のまま進んでいない（再起動などで止まった）ときだけ */
@@ -627,12 +630,7 @@ export async function prepareCode(c: Context<AppEnv>) {
     return c.notFound()
   setCodeStage(iid, 'preparing')
   preparer.start(iid, c.var.user!.id)
-  return redirectWith(
-    c,
-    `/courses/${access.course.id}/items/${iid}/edit`,
-    'もう一度準備しています。終わると、学生が解けるようになります。',
-    'info',
-  )
+  return redirectWith(c, `${itemPath(access, iid)}/edit`, 'もう一度準備しています。終わると、学生が解けるようになります。', 'info')
 }
 
 /** 確定したコーディング問題を、確定する前の新しいアイテムとして同じセクションの末尾に複製する。提出は写さない */
@@ -646,7 +644,7 @@ export async function duplicateCode(c: Context<AppEnv>) {
   touchCourse(access.course.id)
   return redirectWith(
     c,
-    `/courses/${access.course.id}/items/${id}/edit`,
+    `${itemPath(access, id)}/edit`,
     `「${item.title}」を複製しました。直してから確定してください。学生には表示していません。`,
   )
 }
@@ -660,7 +658,7 @@ export async function switchJudge(c: Context<AppEnv>) {
   if (!fields) return c.notFound()
   const { judge } = fields
   setJudge(judge)
-  return redirectWith(c, `/courses/${access.course.id}/items/${iid}/edit`, `制約の判定を ${JUDGE_LABELS[judge]} で行うようにしました。`)
+  return redirectWith(c, `${itemPath(access, iid)}/edit`, `制約の判定を ${JUDGE_LABELS[judge]} で行うようにしました。`)
 }
 
 export async function moveItem(c: Context<AppEnv>) {
@@ -672,7 +670,7 @@ export async function moveItem(c: Context<AppEnv>) {
   const fields = await readFields(c, 'move')
   if (!fields) return c.notFound()
   moveRow(sectionEntries(item.sectionId), { kind: 'item', id: iid }, fields.dir)
-  return c.redirect(editUrl(access.course.id, item.sectionId), 303)
+  return c.redirect(editUrl(access.course, item.sectionId), 303)
 }
 
 export async function placeItem(c: Context<AppEnv>) {
@@ -688,7 +686,7 @@ export async function placeItem(c: Context<AppEnv>) {
     .run()
   const before = beforeRef(fields)
   if (before) placeBefore(sectionEntries(fields.section_id), { kind: 'item', id: iid }, before)
-  return c.redirect(editUrl(access.course.id, fields.section_id), 303)
+  return c.redirect(editUrl(access.course, fields.section_id), 303)
 }
 
 export async function setItemHidden(c: Context<AppEnv>) {
@@ -703,7 +701,7 @@ export async function setItemHidden(c: Context<AppEnv>) {
     .returning({ sectionId: items.sectionId, title: items.title })
     .get()
   if (!item) return c.notFound()
-  return redirectWith(c, editUrl(access.course.id, item.sectionId), hiddenMessage(item.title, hidden), 'info')
+  return redirectWith(c, editUrl(access.course, item.sectionId), hiddenMessage(item.title, hidden), 'info')
 }
 
 export async function removeItem(c: Context<AppEnv>) {
@@ -720,7 +718,7 @@ export async function removeItem(c: Context<AppEnv>) {
     .get()
   if (!item) return c.notFound()
   deleteStoredFiles(files)
-  return redirectWith(c, editUrl(access.course.id, item.sectionId), `「${item.title}」を削除しました。`, 'info')
+  return redirectWith(c, editUrl(access.course, item.sectionId), `「${item.title}」を削除しました。`, 'info')
 }
 
 // ---------------------------------------------------------------- アクセス制限
@@ -756,13 +754,13 @@ function restrictionPage(
       tone={access.course.color}
       crumbs={[
         { href: '/courses', label: 'コース一覧' },
-        { href: `/courses/${courseId}`, label: access.course.title },
+        { href: coursePath(access.course), label: access.course.title },
       ]}
       target={{
         kind: subject.kind,
         title: subject.title,
         action: `/courses/${courseId}/${subject.kind === 'item' ? 'items' : 'sections'}/${subject.id}/restriction`,
-        back: editUrl(courseId, subject.sectionId),
+        back: editUrl(access.course, subject.sectionId),
       }}
       value={value === undefined ? restrictionFormValue(saved) : value}
       choices={choices}
@@ -808,7 +806,7 @@ export async function updateRestriction(c: Context<AppEnv>) {
     .run()
   return redirectWith(
     c,
-    editUrl(access.course.id, subject.sectionId),
+    editUrl(access.course, subject.sectionId),
     `「${subject.title}」のアクセス制限を${set ? '保存しました' : 'なくしました'}。`,
   )
 }
@@ -958,7 +956,7 @@ export async function toggleComplete(c: Context<AppEnv>) {
     const done = await trackedDoneCount(userId, id)
     return c.json({ completed, total, done })
   }
-  return c.redirect(sameOriginReferer(c, `/courses/${id}`), 303)
+  return c.redirect(sameOriginReferer(c, coursePath(access.course)), 303)
 }
 
 export async function downloadFile(c: Context<AppEnv>) {

@@ -1,4 +1,5 @@
 import { and, asc, eq } from 'drizzle-orm'
+import { coursePathOf } from '../../lib/courses'
 import { db } from '../../lib/db'
 import { completions, courses, enrollments, items, surveyItems, surveyResponses, users } from '../../lib/schema'
 import { DEFAULT_SURVEY_SETTINGS, summarizeSurvey, surveyPhase, type SurveyAnswer, type SurveySettings, type SurveyView } from './survey'
@@ -73,7 +74,7 @@ export function saveResponse(courseId: number, itemId: number, userId: number, a
   })
 }
 
-export const surveyItemUrl = (courseId: number, itemId: number) => `/courses/${courseId}/items/${itemId}`
+export const surveyItemUrl = (courseId: number, itemId: number) => `${coursePathOf(courseId)}/items/${itemId}`
 
 export async function surveyViewOf(
   courseId: number,

@@ -1,4 +1,5 @@
 import type { Context } from 'hono'
+import { coursePathOf } from '../../lib/courses'
 import { intParam, redirectWith } from '../../lib/http'
 import { openItem } from '../../lib/item-access'
 import { HTML_PAGE_CSP, isHtmlFile, previewKind, typeFromName } from '../../lib/preview'
@@ -18,7 +19,7 @@ import {
 
 const LIMITS = { maxFiles: MAX_FOLDER_FILES, maxSize: MAX_FOLDER_SIZE }
 
-const editUrl = (courseId: number, itemId: number) => `/courses/${courseId}/items/${itemId}/edit`
+const editUrl = (courseId: number, itemId: number) => `${coursePathOf(courseId)}/items/${itemId}/edit`
 
 async function manage(c: Context<AppEnv>) {
   const opened = await openItem(c, 'folder')

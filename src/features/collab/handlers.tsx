@@ -2,6 +2,7 @@
 // モードごとの DB と権限の確認は CollabBackend として受け取る（通常モードは ./backend.ts、Moodle モードは moodle-mode/collab.ts）
 import { Hono, type Context } from 'hono'
 import { ownerFor, ownerUserId, userOwner, type CollabSettings, type CollabStore } from './collab'
+import { coursePath } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
 import { fileField, readForm } from '../../lib/http'
 import { imageName, putImage, serveImage } from '../../lib/images'
@@ -34,7 +35,7 @@ export function createCollabHandlers({ resolve }: CollabBackend) {
     const user = c.var.user!
     const owner = ownerFor(store, settings, { id: user.id, canManage: access.canManage }, c.req.query('owner') ?? '')
     if (!owner) return c.notFound()
-    const itemUrl = `/courses/${access.course.id}/items/${item.id}`
+    const itemUrl = `${coursePath(access.course)}/items/${item.id}`
     const students = access.canManage && settings.scope === 'student' ? store.students() : null
     const ownerId = ownerUserId(owner)
     const ownerName = ownerId !== null && ownerId !== user.id ? students?.find((s) => s.id === ownerId)?.name : undefined

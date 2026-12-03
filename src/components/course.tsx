@@ -1,6 +1,7 @@
 import type { Child } from 'hono/jsx'
 import { formatBytes } from '../lib/bytes'
 import { courseImageUrl } from '../lib/course-images'
+import { coursePath } from '../lib/course-path'
 import type { CourseAccess } from '../lib/courses'
 import { completionChoices } from '../lib/forms'
 import type { LessonWhen, Lessons } from '../lib/section-date'
@@ -88,7 +89,7 @@ export const CourseHeader = ({
 }) => {
   useStyle('/src/components/course.css')
   const { course, canManage } = access
-  const base = `/courses/${course.id}`
+  const base = coursePath(course)
   const hero = courseImageUrl(course.id, 'hero', course.heroImage)
   const compact = tab === 'participants' || tab === 'settings'
   return (
@@ -138,10 +139,11 @@ export const CourseHeader = ({
 }
 
 export type CourseFormValues = Partial<Pick<Course, 'title' | 'code' | 'summary' | 'color' | 'completionEnabled'>> & {
+  slug?: string
   startDate?: string
   endDate?: string
 }
-export type CourseFormErrors = Partial<Record<'title' | 'code' | 'summary' | 'start_date' | 'end_date', string>>
+export type CourseFormErrors = Partial<Record<'title' | 'code' | 'slug' | 'summary' | 'start_date' | 'end_date', string>>
 
 const COLOR_LABELS: Record<(typeof COURSE_COLORS)[number], string> = {
   cyan: 'シアン',
@@ -177,6 +179,16 @@ const CourseFields = ({ values, errors = {} }: { values: CourseFormValues; error
           hint="一覧やカードに表示される短い識別名"
         />
       </div>
+      <TextField
+        label="URL（任意）"
+        name="slug"
+        value={values.slug}
+        error={errors.slug}
+        placeholder="例：info101-2026"
+        autocapitalize="off"
+        spellcheck={false}
+        hint="半角の英小文字・数字・ハイフンで決めると、コースの URL が /courses/info101-2026 のようになります。空欄ならコースの番号の URL です"
+      />
       <TextAreaField
         label="概要"
         name="summary"
@@ -623,6 +635,7 @@ const CourseCompletionField = ({ enabled }: { enabled: boolean }) => (
 
 export type CourseCardData = {
   id: number
+  slug: string | null
   code: string
   title: string
   summary: string
@@ -664,7 +677,7 @@ export const CourseCard = ({ course, showProgress }: { course: CourseCardData; s
   const hero = courseImageUrl(course.id, 'hero', course.heroImage)
   return (
     <a
-      href={`/courses/${course.id}`}
+      href={coursePath(course)}
       class={`course-card tone-${course.color}`}
       data-course-ended={!course.inProgress || undefined}
       data-course-unenrolled={!course.role || undefined}

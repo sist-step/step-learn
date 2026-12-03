@@ -1,5 +1,6 @@
 import type { Context } from 'hono'
 import { firstError, isFile, validate } from '../../lib/forms'
+import { coursePathOf } from '../../lib/courses'
 import { intParam, readFields, readForm, redirectWith } from '../../lib/http'
 import { openItem } from '../../lib/item-access'
 import { previewKind } from '../../lib/preview'
@@ -18,7 +19,7 @@ import {
 
 const nowUnix = () => Math.floor(Date.now() / 1000)
 
-const itemUrl = (courseId: number, itemId: number) => `/courses/${courseId}/items/${itemId}`
+const itemUrl = (courseId: number, itemId: number) => `${coursePathOf(courseId)}/items/${itemId}`
 
 const STATUS_DONE: Record<PublicationState, string> = {
   public: '公開しました',

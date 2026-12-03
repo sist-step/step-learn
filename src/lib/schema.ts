@@ -104,26 +104,31 @@ export const passwordResets = sqliteTable(
   (t) => [index('password_resets_user').on(t.userId)],
 )
 
-export const courses = sqliteTable('courses', {
-  id: integer('id').primaryKey(),
-  code: text('code').notNull().default(''),
-  title: text('title').notNull(),
-  summary: text('summary').notNull().default(''),
-  color: text('color').notNull().default('indigo'),
-  heroImage: text('hero_image'),
-  iconImage: text('icon_image'),
-  enrollKey: text('enroll_key'),
-  visible: integer('visible').notNull().default(1),
-  completionEnabled: integer('completion_enabled').notNull().default(1),
-  startAt: integer('start_at'),
-  endAt: integer('end_at'),
-  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
-  createdAt: integer('created_at').notNull().default(now),
-  updatedAt: integer('updated_at')
-    .notNull()
-    .default(now)
-    .$onUpdate(() => now),
-})
+export const courses = sqliteTable(
+  'courses',
+  {
+    id: integer('id').primaryKey(),
+    code: text('code').notNull().default(''),
+    slug: text('slug'),
+    title: text('title').notNull(),
+    summary: text('summary').notNull().default(''),
+    color: text('color').notNull().default('indigo'),
+    heroImage: text('hero_image'),
+    iconImage: text('icon_image'),
+    enrollKey: text('enroll_key'),
+    visible: integer('visible').notNull().default(1),
+    completionEnabled: integer('completion_enabled').notNull().default(1),
+    startAt: integer('start_at'),
+    endAt: integer('end_at'),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: integer('created_at').notNull().default(now),
+    updatedAt: integer('updated_at')
+      .notNull()
+      .default(now)
+      .$onUpdate(() => now),
+  },
+  (t) => [uniqueIndex('courses_slug').on(t.slug)],
+)
 
 export const enrollments = sqliteTable(
   'enrollments',

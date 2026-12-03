@@ -1,6 +1,7 @@
 // 通常モードと Moodle モードの両方が読み込むので、DB を開くモジュール（lib/db.ts・lib/courses.ts など）を import しない。
 // モードごとの DB と権限の確認は QuizBackend として受け取る（通常モードは ./backend.ts、Moodle モードは moodle-mode/quiz.ts）
 import { Hono, type Context } from 'hono'
+import { coursePath } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
 import { type Form, intParam, readFields, readForm, redirectWith } from '../../lib/http'
 import {
@@ -55,7 +56,7 @@ export function createQuizHandlers({ resolve }: QuizBackend) {
 
   async function open(c: C) {
     const ctx = await resolve(c)
-    return ctx && { ...ctx, page: `/courses/${ctx.access.course.id}/items/${ctx.item.id}` }
+    return ctx && { ...ctx, page: `${coursePath(ctx.access.course)}/items/${ctx.item.id}` }
   }
 
   async function manage(c: C) {
@@ -185,7 +186,7 @@ export function createQuizHandlers({ resolve }: QuizBackend) {
     store.regrade(studentId, attempt.id, { ...scoreOf(records), records }, settings.passPercent)
     return redirectWith(
       c,
-      resultsUrl(access.course.id, item.id, studentId, attempt.id),
+      resultsUrl(access.course, item.id, studentId, attempt.id),
       fields.verdict === 'right' ? '正解にしました。' : '不正解にしました。',
     )
   }

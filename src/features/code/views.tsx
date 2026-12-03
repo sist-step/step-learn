@@ -32,20 +32,21 @@ import {
   type GradingStatus,
 } from './code'
 import type { Student, StudentRow, Submission, SubmissionSummary } from './code-store'
+import { coursePath, type CourseRef } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
 import type { RunResult } from './sandbox'
 import type { Completion } from '../../lib/types'
 
 type CodeTarget = { id: number; title: string; language: CodeLanguage }
 
-export const submissionsUrl = (courseId: number, itemId: number, userId?: number, submissionId?: number) =>
-  `/courses/${courseId}/items/${itemId}/code/submissions${userId ? `/${userId}` : ''}${submissionId ? `?submission=${submissionId}` : ''}`
+export const submissionsUrl = (course: CourseRef, itemId: number, userId?: number, submissionId?: number) =>
+  `${coursePath(course)}/items/${itemId}/code/submissions${userId ? `/${userId}` : ''}${submissionId ? `?submission=${submissionId}` : ''}`
 
 const crumbs = (access: CourseAccess, item: CodeTarget, pageUrl: string, student?: Student) => [
   { href: '/courses', label: 'コース一覧' },
-  { href: `/courses/${access.course.id}`, label: access.course.title },
+  { href: coursePath(access.course), label: access.course.title },
   { href: pageUrl, label: item.title },
-  ...(student ? [{ href: submissionsUrl(access.course.id, item.id), label: '提出' }] : []),
+  ...(student ? [{ href: submissionsUrl(access.course, item.id), label: '提出' }] : []),
 ]
 
 /**
@@ -65,7 +66,7 @@ export const CodePage = ({
   /** 見ている学生の提出 */
   submissions: SubmissionsView | null
 }) => {
-  const base = `/courses/${access.course.id}/items/${item.id}/code`
+  const base = `${coursePath(access.course)}/items/${item.id}/code`
   return (
     <AppShell
       tone={access.course.color}
@@ -74,7 +75,7 @@ export const CodePage = ({
           type="code"
           crumbs={[
             { href: '/courses', label: 'コース一覧' },
-            { href: `/courses/${access.course.id}`, label: access.course.title },
+            { href: coursePath(access.course), label: access.course.title },
             { href: itemUrl, label: item.title },
           ]}
           title="ブラウザエディター"
@@ -220,7 +221,7 @@ export const SubmissionsPage = ({
   live: { url: string; revision: string }
   gradingEnabled: boolean
 }) => {
-  const base = submissionsUrl(access.course.id, item.id)
+  const base = submissionsUrl(access.course, item.id)
   const judged = Math.max(0, ...stats.map((s) => s.judged))
   return (
     <AppShell tone={access.course.color}>
@@ -322,7 +323,7 @@ const SubmissionRows = ({
                 avatar={<Avatar name={student.name} />}
                 name={student.name}
                 meta={userMeta(student)}
-                href={latest ? submissionsUrl(access.course.id, item.id, student.id) : undefined}
+                href={latest ? submissionsUrl(access.course, item.id, student.id) : undefined}
               />
             </td>
             <td class="hide-sm col-submitted">
@@ -343,14 +344,14 @@ const SubmissionRows = ({
                     </Chip>
                   )}
                   {appealed !== null && (
-                    <a href={submissionsUrl(access.course.id, item.id, student.id, appealed)} class="appeal-link">
+                    <a href={submissionsUrl(access.course, item.id, student.id, appealed)} class="appeal-link">
                       <Chip tone="accent" icon="flag">
                         確認の依頼
                       </Chip>
                     </a>
                   )}
                   {needsReview(latest) && (
-                    <a href={submissionsUrl(access.course.id, item.id, student.id, latest.id)} class="appeal-link">
+                    <a href={submissionsUrl(access.course, item.id, student.id, latest.id)} class="appeal-link">
                       <Chip icon="eye" title="AI の判定が割れた制約があります">
                         要確認
                       </Chip>
@@ -363,7 +364,7 @@ const SubmissionRows = ({
             </td>
             <td class="hide-sm col-open">
               {latest && (
-                <Button href={submissionsUrl(access.course.id, item.id, student.id)} size="sm" iconEnd="chevronRight">
+                <Button href={submissionsUrl(access.course, item.id, student.id)} size="sm" iconEnd="chevronRight">
                   開く
                 </Button>
               )}
@@ -399,7 +400,7 @@ export const SubmissionPage = ({
   history: SubmissionSummary[]
   gradingEnabled: boolean
 }) => {
-  const base = submissionsUrl(access.course.id, item.id, student.id)
+  const base = submissionsUrl(access.course, item.id, student.id)
   const { output } = submission
   const appeal = appealStateOf(submission)
   return (
@@ -410,7 +411,7 @@ export const SubmissionPage = ({
         title={`${student.name} さんの提出`}
         description={`${formatDateTime(submission.createdAt)} に提出${history.length > 1 ? `（${history.length} 回のうち ${history.length - history.findIndex((h) => h.id === submission.id)} 回目）` : ''}`}
         actions={
-          <Button href={submissionsUrl(access.course.id, item.id)} variant="ghost" icon="chevronLeft">
+          <Button href={submissionsUrl(access.course, item.id)} variant="ghost" icon="chevronLeft">
             提出の一覧
           </Button>
         }
@@ -534,7 +535,7 @@ export const SubmissionPage = ({
                 {history.map((h, i) => (
                   <li>
                     <a
-                      href={submissionsUrl(access.course.id, item.id, student.id, h.id)}
+                      href={submissionsUrl(access.course, item.id, student.id, h.id)}
                       class={h.id === submission.id ? 'active' : undefined}
                       aria-current={h.id === submission.id ? 'page' : undefined}
                     >

@@ -41,6 +41,7 @@ import {
   USER_BATCH_KIND_LABELS,
   type UserBatchKind,
 } from './user-batch'
+import { coursePath } from '../../lib/course-path'
 import type { FieldErrors } from '../../lib/forms'
 import { PASSWORD_HINT } from '../../lib/password'
 import {
@@ -564,6 +565,7 @@ export const BatchPage = ({ batch, expiresAt }: { batch: BatchDetail; expiresAt:
 
 export type CourseRow = {
   id: number
+  slug: string | null
   code: string
   title: string
   color: string
@@ -603,7 +605,7 @@ export const CoursesPage = ({ q, list }: { q: string; list: CourseRow[] }) => (
           <tr>
             <td>
               <Person
-                href={`/courses/${course.id}`}
+                href={coursePath(course)}
                 avatar={<span class={`dot tone-${course.color}`}>{[...course.title][0]}</span>}
                 name={course.title}
                 meta={course.code}
@@ -617,8 +619,8 @@ export const CoursesPage = ({ q, list }: { q: string; list: CourseRow[] }) => (
             <td class="hide-sm muted">{formatDate(course.createdAt)}</td>
             <td>
               <div class="row-actions">
-                <IconButton href={`/courses/${course.id}/participants`} icon="users" label={`${course.title} の参加者`} title="参加者" />
-                <IconButton href={`/courses/${course.id}/settings`} icon="sliders" label={`${course.title} の設定`} title="設定" />
+                <IconButton href={`${coursePath(course)}/participants`} icon="users" label={`${course.title} の参加者`} title="参加者" />
+                <IconButton href={`${coursePath(course)}/settings`} icon="sliders" label={`${course.title} の設定`} title="設定" />
               </div>
             </td>
           </tr>
@@ -864,6 +866,7 @@ export type LogRow = {
   userAgent: string | null
   courseId: number | null
   courseTitle: string | null
+  courseSlug: string | null
   userId: number | null
   name: string | null
   username: string | null
@@ -922,7 +925,7 @@ const LogEntry = ({ log }: { log: LogRow }) => (
           {log.courseTitle === null ? (
             <span class="muted">削除されたコース</span>
           ) : (
-            <a href={`/courses/${log.courseId}`} class="muted">
+            <a href={coursePath({ id: log.courseId, slug: log.courseSlug })} class="muted">
               {log.courseTitle}
             </a>
           )}

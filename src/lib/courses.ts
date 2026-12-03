@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, ne, notInArray, or, sql, type SQLWrapper } fr
 import { alias } from 'drizzle-orm/sqlite-core'
 import type { Context } from 'hono'
 import type { AppEnv, Course, CourseRole, User } from './types'
+import { coursePath, isCourseSlug } from './course-path'
 import { isInPeriod } from './course-period'
 import { db } from './db'
 import { intParam } from './http'
@@ -39,11 +40,23 @@ export async function getCourseAccessFor(user: User, courseId: number): Promise<
   return { course: row.course, role: row.role, canManage }
 }
 
+/** コースのページの URL。コースの行を読んでいない（ID だけが分かっている）ときに使う */
+export const coursePathOf = (courseId: number) =>
+  coursePath({ id: courseId, slug: db.select({ slug: courses.slug }).from(courses).where(eq(courses.id, courseId)).get()?.slug ?? null })
+
+/** URL の名前で書いたコースのパス（/courses/prog1/items/3）を、ID のパス（/courses/12/items/3）に直す。ルートも操作ログも AI に渡す画面のパスも ID で扱う */
+export function toCourseIdPath(path: string) {
+  const match = /^\/courses\/([^/]+)/.exec(path)
+  if (!match || !isCourseSlug(match[1])) return path
+  const row = db.select({ id: courses.id }).from(courses).where(eq(courses.slug, match[1])).get()
+  return row ? `/courses/${row.id}${path.slice(match[0].length)}` : path
+}
+
 /** ログインした直後と「/」で開く画面。進行中のコースが 1 つだけで、そこに学生として参加している学生は、そのコースのページ */
 export function homePath(user: User) {
   if (user.role !== 'student') return '/dashboard'
   const mine = db
-    .select({ id: courses.id, role: enrollments.role, startAt: courses.startAt, endAt: courses.endAt })
+    .select({ id: courses.id, slug: courses.slug, role: enrollments.role, startAt: courses.startAt, endAt: courses.endAt })
     .from(enrollments)
     .innerJoin(courses, eq(courses.id, enrollments.courseId))
     .where(eq(enrollments.userId, user.id))
@@ -51,7 +64,7 @@ export function homePath(user: User) {
     .all()
     .filter((course) => isInPeriod(course))
   const [only] = mine
-  return mine.length === 1 && only?.role === 'student' ? `/courses/${only.id}` : '/dashboard'
+  return mine.length === 1 && only?.role === 'student' ? coursePath(only) : '/dashboard'
 }
 
 /** 学生に非表示のセクションと、非表示のセクションに入っているサブセクションの ID */
