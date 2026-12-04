@@ -19,7 +19,6 @@ import { initAgentModelPickers } from './features/agent/client'
 import { initBulkPreview } from './features/admin/client'
 import { takeItemMotion } from './features/courses/client'
 import { initMcpLive } from './features/mcp/client'
-import { prepareTheme, startTheme, themePage } from './features/theme/client'
 import { initVideoPlayers } from './client/media'
 import { EASE_IN_OUT, arrivalScrollY, easeScrollTo, textStart, textStyle, type TextStyle } from './client/flight'
 import { $$, fetchJson, reducedMotion } from './client/dom'
@@ -288,6 +287,9 @@ function syncSectionDone(row: Element) {
   const done = tracked.filter((r) => r.classList.contains('is-done')).length
   const complete = done === tracked.length
   count.textContent = String(done)
+  // toggle で付け外ししないのは、楽観的な更新とサーバーの返事の 2 回呼ばれ、2 回目で外れて判の動きが途中で止まるため
+  if (!complete) section.classList.remove('is-fresh')
+  else if (!section.classList.contains('is-complete')) section.classList.add('is-fresh')
   section.classList.toggle('is-complete', complete)
   document.querySelector(`.section-nav-link[href="#${section.id}"]`)?.classList.toggle('is-complete', complete)
 }
@@ -1238,6 +1240,8 @@ document.addEventListener('submit', async (e) => {
 // --- 目次（data-toc）で、いま表示している節のリンクを強調する
 function updateToc() {
   const toc = document.querySelector('[data-toc]')
+  // 飛んだ先の上の余白を CSS だけで切り替えないのは、目次が縦か帯かを目次の枠の幅（コンテナクエリ）で決めていて、余白（scroll-padding-top）を持つ html からは分からないため
+  document.documentElement.toggleAttribute('data-toc-side', !!toc && getComputedStyle(toc).flexDirection === 'column')
   if (!toc) return
   const links = $$<HTMLAnchorElement>('a[href^="#"]', toc)
   const offset = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
@@ -1251,25 +1255,34 @@ function updateToc() {
     current = links.find((a) => a.hash === location.hash) ?? links.at(-1)!
   const changed = !current.classList.contains('active')
   links.forEach((a) => a.classList.toggle('active', a === current))
-  if (changed && toc.scrollWidth > toc.clientWidth) revealTocLink(toc, current)
+  if (changed) revealTocLink(toc, current)
 }
 // scrollIntoView を使わないのは、目次だけでなくページも縦にスクロールしてしまうため
 function revealTocLink(toc: Element, link: HTMLElement) {
+  const left = tocScroll(toc.scrollLeft, toc.clientWidth, toc.scrollWidth, link.offsetLeft, link.offsetWidth)
+  const top = tocScroll(toc.scrollTop, toc.clientHeight, toc.scrollHeight, link.offsetTop, link.offsetHeight)
+  if (left === toc.scrollLeft && top === toc.scrollTop) return
+  toc.scrollTo({ left, top, behavior: reducedMotion() ? 'auto' : 'smooth' })
+}
+function tocScroll(scroll: number, view: number, full: number, start: number, size: number) {
+  if (full <= view) return scroll
   const fade = 48
-  const left = link.offsetLeft - 16
-  const right = link.offsetLeft + link.offsetWidth + fade - toc.clientWidth
-  const target = toc.scrollLeft > left ? left : toc.scrollLeft < right ? right : null
-  if (target === null) return
-  toc.scrollTo({ left: target, behavior: reducedMotion() ? 'auto' : 'smooth' })
+  const lead = start - 16
+  const trail = start + size + fade - view
+  return scroll > lead ? lead : scroll < trail ? trail : scroll
 }
 addEventListener('scroll', updateToc, { passive: true })
 addEventListener('hashchange', updateToc)
-// 左端から始めないのは、スマホの幅では回の数が多いと、今日の回のリンクが帯の外に隠れたままになるため
+addEventListener('resize', updateToc)
+// 先頭から始めないのは、回の数が多いと、今日の回のリンクが目次の外に隠れたままになるため
 function revealTodayLink() {
   const toc = document.querySelector('.section-nav')
   const today = toc?.querySelector<HTMLElement>('.is-today')
-  if (!toc || !today || toc.scrollLeft > 0 || today.offsetLeft + today.offsetWidth <= toc.clientWidth) return
-  toc.scrollLeft = today.offsetLeft - (toc.clientWidth - today.offsetWidth) / 2
+  if (!toc || !today) return
+  if (toc.scrollLeft === 0 && today.offsetLeft + today.offsetWidth > toc.clientWidth)
+    toc.scrollLeft = today.offsetLeft - (toc.clientWidth - today.offsetWidth) / 2
+  if (toc.scrollTop === 0 && today.offsetTop + today.offsetHeight > toc.clientHeight)
+    toc.scrollTop = today.offsetTop - (toc.clientHeight - today.offsetHeight) / 2
 }
 
 // --- Markdown エディター（components/markdown.tsx の MarkdownEditor）
@@ -1822,15 +1835,57 @@ function loadStyles(doc: Document) {
 
 // --- タブを切り替えたら、選択中の背景を前のタブの位置から滑らせ、中身を切り替えた向きに流す
 // 背景を CSS の transition に任せないのは、遷移でタブごと差し替わり、前の状態の要素が残らないため
-function markTabSwitch(doc: Document) {
-  const prev = $$('[data-tabs] .tab.active').map((a) => a.getAttribute('href'))
-  const from = $$<HTMLElement>('[data-tabs] .tab:not(.active)', doc).find((a) => prev.includes(a.getAttribute('href')))
+type TabSwitch = { direction: 'next' | 'prev'; top: number }
+
+function markTabSwitch(doc: Document): TabSwitch | undefined {
+  const prev = $$('[data-tabs] .tab.active')
+  const hrefs = prev.map((a) => a.getAttribute('href'))
+  const from = $$<HTMLElement>('[data-tabs] .tab:not(.active)', doc).find((a) => hrefs.includes(a.getAttribute('href')))
   const tabs = from?.parentElement ? $$<HTMLElement>('.tab', from.parentElement) : []
   const to = tabs.find((a) => a.classList.contains('active'))
-  if (!from || !to) return
+  const shown = from && prev[hrefs.indexOf(from.getAttribute('href'))]
+  if (!from || !to || !shown) return
   from.classList.add('is-leaving')
   to.classList.add('is-entering')
-  return tabs.indexOf(to) > tabs.indexOf(from) ? 'next' : 'prev'
+  return { direction: tabs.indexOf(to) > tabs.indexOf(from) ? 'next' : 'prev', top: shown.getBoundingClientRect().top }
+}
+
+// --- タブを切り替えても、タブが画面の同じ高さに残るようにする
+// 切り替えた先を上端まで戻さないのは、押したタブが指やカーソルの下から消えて、続けて隣のタブを押せなくなるため
+let releaseTabHold: (() => void) | null = null
+
+function holdTabScroll(top: number) {
+  const tab = document.querySelector('.tab.is-entering')
+  const panel = document.querySelector<HTMLElement>('.tab-panel')
+  if (!tab || !panel) return jumpScroll(0)
+  const root = document.documentElement
+  const y = Math.max(0, tab.getBoundingClientRect().top + scrollY - top)
+  let space = 0
+  // 足りない高さを一度で決めないのは、中身が画面より短いと scrollHeight が画面の高さを返し、足す前には本当の不足が分からないため
+  for (let lack = y + innerHeight - root.scrollHeight; lack > 0.5 && space < y + innerHeight; lack = y + innerHeight - root.scrollHeight) {
+    space += Math.ceil(lack)
+    // min-height で伸ばさないのは、中身がグリッドのときに行が引き伸ばされて、並びが変わって見えるため
+    panel.style.marginBottom = `${space}px`
+  }
+  jumpScroll(y)
+  if (!space) return
+  const release = () => {
+    panel.style.marginBottom = ''
+    removeEventListener('scroll', trim)
+    removeEventListener('resize', release)
+    releaseTabHold = null
+  }
+  // 足した余白をすぐに外さないのは、見ている最中に画面の下が縮んで、位置が勝手に動くため。上へ戻った分だけ、画面の下に隠れた余白を削る
+  const trim = () => {
+    const need = Math.ceil(scrollY + innerHeight - (root.scrollHeight - space))
+    if (need >= space) return
+    if (need <= 0 || scrollY <= 0) return release()
+    space = need
+    panel.style.marginBottom = `${space}px`
+  }
+  addEventListener('scroll', trim, { passive: true })
+  addEventListener('resize', release)
+  releaseTabHold = release
 }
 
 function slideTabIndicator() {
@@ -1843,22 +1898,23 @@ function slideTabIndicator() {
   to.style.setProperty('--tab-from-right', `${t.right - f.right}px`)
 }
 
-function render(doc: Document, scroll: () => void, settled?: () => void, applyTheme?: (() => void) | null) {
+function render(doc: Document, scroll: (tabTop: number | null) => void, settled?: () => void) {
   // DOMParser はスクリプト無効として解析し noscript の中身を要素にするので、そのまま差し込むと表示されるブラウザがある
   $$('noscript', doc.body).forEach((el) => el.remove())
   liveBase = cloneRegions(doc)
   holdRail()
-  const tabSlide = markTabSwitch(doc)
+  const tabSwitch = markTabSwitch(doc)
+  const tabSlide = tabSwitch?.direction
   const swap = () => {
     document.title = doc.title
-    applyTheme?.()
     // DOMParser の文書の要素をそのまま移さず複製するのは、読み込みの動かないその文書の中で video・audio が src を読めずに失敗し、移したあとも読み直さないため
     swapBody(document.importNode(doc.body, true))
     slideTabIndicator()
     holdRail()
     initPage()
     document.querySelector<HTMLElement>('[autofocus]')?.focus()
-    scroll()
+    releaseTabHold?.()
+    scroll(tabSwitch?.top ?? null)
   }
   if (!document.startViewTransition || reducedMotion()) {
     swap()
@@ -1874,9 +1930,12 @@ function render(doc: Document, scroll: () => void, settled?: () => void, applyTh
   return transition.updateCallbackDone
 }
 
+// 画面を入れ替えた直後の位置を scrollTo(0, y) で決めないのは、設定のタブのように scroll-behavior: smooth を指定した画面では、入れ替えのたびに画面が流れて見えるため
+const jumpScroll = (y: number) => scrollTo({ top: y, behavior: 'instant' })
+
 function scrollToHash(hash: string) {
   const el = hash && document.getElementById(decodeURIComponent(hash.slice(1)))
-  el ? el.scrollIntoView() : scrollTo(0, 0)
+  el ? el.scrollIntoView() : jumpScroll(0)
 }
 
 async function visit(url: URL, { method = 'GET', body, pop = false, onFail }: Visit = {}) {
@@ -1892,7 +1951,7 @@ async function visit(url: URL, { method = 'GET', body, pop = false, onFail }: Vi
     const doc = new DOMParser().parseFromString(page.html, 'text/html')
     if (needsFullLoad(doc)) return location.assign(page.url)
     if (fromPrefetch) navigator.sendBeacon('/views', new URLSearchParams({ path: new URL(page.url).pathname }))
-    const [, applyTheme] = await Promise.all([loadStyles(doc), prepareTheme(doc)])
+    await loadStyles(doc)
     if (controller.signal.aborted) return
 
     const next = new URL(page.url)
@@ -1912,14 +1971,14 @@ async function visit(url: URL, { method = 'GET', body, pop = false, onFail }: Vi
     let arrive: (() => void) | null = null
     await render(
       doc,
-      () => {
+      (tabTop) => {
         arrive = (flight && prepareArrival(flight)) ?? prepareMotion?.() ?? null
-        if (arrive) return scrollTo(0, y)
-        if (pop) return scrollTo(0, history.state?.scrollY ?? 0)
-        keepScroll ? scrollTo(0, y) : scrollToHash(next.hash)
+        if (arrive) return jumpScroll(y)
+        if (pop) return jumpScroll(history.state?.scrollY ?? 0)
+        if (tabTop !== null && !next.hash) return holdTabScroll(tabTop)
+        keepScroll ? jumpScroll(y) : scrollToHash(next.hash)
       },
       () => arrive?.(),
-      applyTheme,
     )
   } catch {
     if (controller.signal.aborted) return
@@ -2119,7 +2178,7 @@ async function syncLive(run: number, revision: string | null, touched?: AiTouche
   if (!diffable) {
     if (inUse(live)) return
     const y = scrollY
-    await render(doc, () => scrollTo(0, y))
+    await render(doc, () => jumpScroll(y))
     if (touched) markAiChanges(touched, [], new Map())
     return
   }
@@ -2181,7 +2240,6 @@ function initPage() {
   initAiPanel()
   initMcpLive(showAiChange)
   spotArrival()
-  themePage()
 }
 
 function initContent() {
@@ -2207,4 +2265,3 @@ function initContent() {
   initBulkPreview()
 }
 initPage()
-startTheme()

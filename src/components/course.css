@@ -36,7 +36,7 @@
   margin-top: 14px;
   padding: 0;
 }
-/* 高さを画像の縦横比に任せないのは、コンテンツタブではタブ行の位置を動かさないため。参加者・設定ではカバー自体を出さない */
+/* 高さを画像の縦横比に任せないのは、画像を読み込む前後でタブ行の位置を動かさないため */
 .course-hero-cover {
   display: block;
   width: 100%;
@@ -47,7 +47,7 @@
   background: var(--surface-2);
 }
 /* 画像がないときも帯をなくさないのは、コースの色とアイコンの重なりでコースを見分けられ、マスコットが立つ足場にもなっているため。画像と同じ高さにしないのは、色だけの帯で教材が画面の半分より下に押し出されるため */
-div.course-hero-cover { height: clamp(64px, 6vw, 80px); background: linear-gradient(150deg, var(--c2), var(--c1)); }
+div.course-hero-cover { height: clamp(64px, 6vw, 80px); background: var(--c1); }
 .course-hero-mono {
   display: grid;
   place-items: center;
@@ -65,8 +65,12 @@ div.course-hero-cover { height: clamp(64px, 6vw, 80px); background: linear-gradi
   font-size: var(--fs-lg);
   text-transform: uppercase;
 }
+/* 学生の見出しの高さを中身に任せないのは、進み具合と「続きから」（.course-hero-side、81px）が教材のタブにしかなく、タブを切り替えるとタブの高さが変わるため */
+@media (min-width: 901px) {
+  .course-hero.is-learner { min-height: 81px; }
+}
 .course-hero-body { min-width: 0; flex: 1; padding-top: 10px; }
-.course-hero h1 { font-size: var(--fs-3xl); font-weight: 650; letter-spacing: 0; }
+.course-hero h1 { font-size: var(--fs-3xl); font-weight: 750; letter-spacing: 0; }
 .course-hero-summary { margin-top: 4px; max-width: 680px; color: var(--muted); font-size: var(--fs-sm); word-break: auto-phrase; }
 .course-hero-side { display: flex; align-items: center; align-self: center; gap: 20px; flex: none; padding-top: 10px; }
 .course-hero-actions { display: flex; gap: 8px; min-width: 0; }
@@ -75,18 +79,12 @@ div.course-hero-cover { height: clamp(64px, 6vw, 80px); background: linear-gradi
 .course-hero-progress { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding-right: 20px; border-right: 1px solid var(--border); }
 .course-hero-progress:last-child { padding-right: 0; border-right: 0; }
 
-.course-hero.is-compact { align-items: center; margin-top: 12px; }
-.course-hero.is-compact .course-hero-mono { min-width: 48px; height: 48px; margin: 0; border-radius: 14px; box-shadow: var(--shadow-sm); font-size: var(--fs-md); }
-.course-hero.is-compact .course-hero-body { padding-top: 0; flex-basis: auto; }
-.course-hero.is-compact h1 { font-size: var(--fs-2xl); }
-.course-hero.is-compact .course-hero-summary { display: none; }
-
 .course-tabs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 20px 0 24px; }
 .course-tabs .tabs { margin: 0; }
 .course-tabs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 
 @media (max-width: 900px) {
-  .course-hero:not(.is-compact) { flex-wrap: wrap; }
+  .course-hero { flex-wrap: wrap; }
   .course-hero-body { flex-basis: calc(100% - 100px); }
   .course-hero-side { width: 100%; justify-content: space-between; }
   .course-next { align-items: stretch; max-width: none; flex: 1; text-align: center; }
@@ -107,30 +105,31 @@ div.course-hero-cover { height: clamp(64px, 6vw, 80px); background: linear-gradi
 }
 
 .item-icon {
-  --kind: var(--muted);
+  --kh: 265;
+  --kc: 1;
   display: grid;
   place-items: center;
   flex: none;
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--border);
-  color: color-mix(in srgb, var(--kind) 80%, var(--text));
+  background: oklch(var(--kind-bg-l) calc(var(--kind-bg-c) * var(--kc)) var(--kh));
+  color: oklch(var(--kind-fg-l) calc(var(--kind-fg-c) * var(--kc) + 0.012) var(--kh));
 }
-.kind-page { --kind: var(--c1, var(--accent)); }
-.kind-link { --kind: var(--info); }
-.kind-file { --kind: var(--warning); }
-.kind-folder { --kind: color-mix(in srgb, var(--warning) 70%, var(--accent)); }
-.kind-presentation { --kind: color-mix(in srgb, var(--warning) 55%, var(--accent)); }
-.kind-screen { --kind: var(--success); }
-.kind-code { --kind: var(--accent); }
-.kind-quiz { --kind: color-mix(in srgb, var(--success) 60%, var(--info)); }
-.kind-survey { --kind: color-mix(in srgb, var(--info) 55%, var(--accent)); }
-.kind-bundle { --kind: color-mix(in srgb, var(--info) 60%, var(--danger)); }
-.kind-agent { --kind: color-mix(in srgb, var(--accent) 55%, var(--success)); }
-.kind-collab { --kind: color-mix(in srgb, var(--warning) 55%, var(--danger)); }
-.kind-publication { --kind: color-mix(in srgb, var(--success) 55%, var(--warning)); }
+/* 種類ごとに色そのものを書かないのは、明るさと鮮やかさをそろえたまま色相だけを変えて、ライトとダークの両方で同じ濃さの面にするため */
+.kind-page { --kh: 70; }
+.kind-link { --kh: 225; }
+.kind-file { --kh: 25; }
+.kind-folder { --kh: 100; }
+.kind-presentation { --kh: 45; }
+.kind-screen { --kh: 175; }
+.kind-code { --kh: 268; }
+.kind-quiz { --kh: 155; }
+.kind-survey { --kh: 330; }
+.kind-bundle { --kh: 295; }
+.kind-agent { --kh: 245; }
+.kind-collab { --kh: 195; }
+.kind-publication { --kh: 130; }
 
 /* ===== アイテムの間に追加するボタン（ItemInsertButton） */
 /* 行と行の境目に重ねて置くのは、行の間に隙間を空けると編集モードと閲覧モードで並びの高さが変わるため */
@@ -141,7 +140,7 @@ div.course-hero-cover { height: clamp(64px, 6vw, 80px); background: linear-gradi
 .item-insert:focus-within { opacity: 1; }
 @media (hover: hover) {
   .item-insert:hover { opacity: 1; }
-  .item-insert-btn:hover { background: linear-gradient(var(--c-soft), var(--c-soft)), var(--surface); scale: 1.1; }
+  .item-insert-btn:hover { background: var(--primary-soft); scale: 1.1; }
 }
 /* タッチ端末で出さないのは、ホバーで探せず、行の境目に常に並べると行を押し間違えやすいため。末尾の「アイテムを追加」と「上へ移動」で代わりができる */
 @media (hover: none) {
@@ -191,56 +190,36 @@ div.course-hero-cover { height: clamp(64px, 6vw, 80px); background: linear-gradi
 .item-file-field-body > .file-chip { padding: 16px; }
 
 /* ===== 自動で付く完了の状態（アイテム画面） */
-.completion-status { display: inline-flex; align-items: center; gap: 8px; min-height: var(--control-h-lg); padding: 0 20px; border: 1px dashed var(--border-strong); border-radius: 999px; color: var(--muted); font-size: var(--fs-base); font-weight: 500; }
-.completion-status.is-done { border: 1px solid var(--success); background: var(--success-soft); color: var(--success-text); }
-.completion-status.is-done .icon { animation: pop 0.35s var(--ease); }
+.completion-status { display: inline-flex; align-items: center; gap: 8px; min-height: var(--control-h-lg); padding: 0 20px; border: var(--bw) solid var(--border-strong); border-radius: 999px; color: var(--muted); font-size: var(--fs-base); font-weight: 650; }
+.completion-status.is-done { border-color: var(--pen); background: var(--pen-soft); color: var(--pen-text); }
+.completion-status.is-done .icon { animation: pop var(--dur-move) var(--ease-spring); }
 
 /* ===== 今日の回（セクションの名前の日付で決める） */
-@property --today-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-.today-badge { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.06em; white-space: nowrap; }
-.today-badge.is-today { background: var(--c-deep, var(--accent)); color: var(--c-on, var(--on-strong)); }
-.today-badge.is-prev { background: var(--c-soft); color: var(--c-ink); }
-.today-badge.is-next { background: var(--surface); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--border-strong); }
-/* タイルの「前回」をカードと同じ薄い色の面にしないのは、同じ色合いの絵柄の上では面が沈んで見えるため */
-.sec-tile .today-badge.is-prev { background: var(--surface); box-shadow: var(--shadow-sm); }
-:is(.section-card, .sec-tile).is-today { border-color: transparent; box-shadow: 0 0 0 4px color-mix(in srgb, var(--c1, var(--accent)) 16%, transparent), 0 10px 30px -6px color-mix(in srgb, var(--c1, var(--accent)) 45%, transparent); }
+.today-badge { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; }
+/* 「今日」だけ丸い札にしないのは、ノートに貼ったマスキングテープの形にして、前回・次回の札より先に目に入るようにするため */
+.today-badge.is-today {
+  padding: 0 13px;
+  border-radius: 0;
+  background: var(--primary);
+  color: var(--on-primary);
+  rotate: -2deg;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 17%, 100% 34%, calc(100% - 3px) 50%, 100% 67%, calc(100% - 3px) 84%, 100% 100%, 0 100%, 3px 84%, 0 67%, 3px 50%, 0 34%, 3px 17%);
+}
+.today-badge.is-prev { background: var(--surface-3); color: var(--text-2); }
+.today-badge.is-next { color: var(--text-2); box-shadow: inset 0 0 0 var(--bw) var(--border-strong); }
+/* タイルの「前回」をカードと同じ沈んだ面にしないのは、絵柄の上では面が沈んで見えるため */
+.sec-tile .today-badge.is-prev { background: var(--surface); }
+/* 光る枠や影を動かさないのは、授業のあいだ開いたままの画面で、動き続けるものが読む邪魔になるため */
+:is(.section-card, .sec-tile).is-today { border-color: var(--text); box-shadow: var(--today-ring); }
 .section-card.is-today:target { box-shadow: var(--ring); }
-:is(.section-card, .sec-tile).is-prev { border-color: color-mix(in srgb, var(--c1, var(--accent)) 55%, transparent); }
-/* 枠を border-image にしないのは、border-radius が効かず角が四角く出るため */
-:is(.section-card, .sec-tile).is-today::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  padding: 2px;
-  border-radius: inherit;
-  background: conic-gradient(from var(--today-angle), var(--c1, var(--accent)), var(--c2, var(--accent)), color-mix(in srgb, var(--c1, var(--accent)) 25%, transparent) 35%, color-mix(in srgb, var(--c1, var(--accent)) 25%, transparent) 65%, var(--c1, var(--accent)));
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  pointer-events: none;
-}
-:is(.section-card, .sec-tile).is-today::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.5) 50%, transparent 65%); opacity: 0; pointer-events: none; }
-[data-theme='dark'] :is(.section-card, .sec-tile).is-today::before { background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, var(--c2, var(--accent)) 22%, transparent) 50%, transparent 65%); }
-.section-card.is-today .section-num { background: linear-gradient(135deg, var(--c1, var(--accent)), var(--c2, var(--accent))); color: var(--c-on, var(--on-strong)); }
-.section-card.is-today .section-title { color: var(--c-ink); }
-/* 光を見出しの高さに留めるのは、開いた長いカードでは斜めの光がアイテムの文字の上を長く横切って読みにくいため */
-.section-card.is-today::before { bottom: auto; height: 72px; }
-/* reduce のときに止めるのを全体の設定に任せないのは、繰り返すアニメーションが 0.01ms で回り続けて点滅するため */
-@media (prefers-reduced-motion: no-preference) {
-  :is(.section-card, .sec-tile).is-today { animation: today-glow 2.8s ease-in-out infinite; }
-  :is(.section-card, .sec-tile).is-today::after { animation: today-ring 6s linear infinite; }
-  :is(.section-card, .sec-tile).is-today::before { animation: today-shine 1.1s var(--ease) 0.4s; }
-  .section-card.is-today:target { animation: none; }
-}
-@keyframes today-ring { to { --today-angle: 360deg; } }
-@keyframes today-glow { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--c1, var(--accent)) 10%, transparent), 0 14px 36px -6px color-mix(in srgb, var(--c1, var(--accent)) 60%, transparent); } }
-/* 終わったら透明に戻すのは、ポップオーバーを開いて overflow: visible になったカードの外に光が残って見えるため */
-@keyframes today-shine { from { opacity: 1; translate: -100% 0; } to { opacity: 1; translate: 100% 0; } }
+:is(.section-card, .sec-tile).is-prev { border-color: var(--border-strong); }
+.section-card.is-today .section-num { background: var(--primary); color: var(--on-primary); box-shadow: var(--primary-edge); }
 
 /* ===== 前回・今回のセクションを選ぶボタン（右下。選ぶ処理は client.ts の data-lesson-jump） */
-.lesson-jump { position: fixed; right: 24px; bottom: 24px; z-index: 20; display: flex; gap: 2px; padding: 4px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--glass-raised); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow); }
+.lesson-jump { position: fixed; right: 24px; bottom: 24px; z-index: 20; display: flex; gap: 2px; padding: 4px; border: 1px solid var(--card-border); border-radius: 999px; background: var(--surface-raised); box-shadow: var(--shadow); }
 .lesson-jump-btn { gap: 6px; }
 .lesson-jump-date { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; font-variant-numeric: tabular-nums; }
-.lesson-jump-btn.is-today { --btn-bg: var(--c-deep, var(--accent)); --btn-fg: var(--c-on, var(--on-strong)); }
+.lesson-jump-btn.is-today { --btn-bg: var(--primary); --btn-fg: var(--on-primary); box-shadow: var(--primary-edge); }
 .lesson-jump-btn.is-today .lesson-jump-date { color: inherit; opacity: 0.85; }
 /* AI のパネルを開いた広い画面で画面の右端に置かないのは、本文の横に並んだパネルの上に重なるため */
 @media (min-width: 1100px) {

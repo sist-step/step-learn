@@ -15,7 +15,7 @@
 .outline-link.is-locked { color: var(--muted); cursor: default; }
 
 /* ===== アクセス制限: 編集画面 */
-.kind-restriction { --kind: var(--c1, var(--accent)); }
+.kind-restriction { --kc: 0; }
 
 /* ===== アクセス制限: 条件の編集（components/restriction.tsx の RestrictionEditor） */
 .rs-set { display: flex; flex-direction: column; gap: 12px; }

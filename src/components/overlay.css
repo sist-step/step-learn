@@ -9,14 +9,15 @@
   padding: 16px;
   border: 1px solid var(--overlay-border);
   border-radius: 16px;
-  background: var(--glass-raised);
-  backdrop-filter: var(--glass-blur);
+  background: var(--surface-raised);
   box-shadow: var(--shadow-lg);
-  animation: rise 0.15s var(--ease);
+  transform-origin: top right;
+  animation: popover-in var(--dur-enter) var(--ease-enter);
 }
-.popover-panel.is-above { top: auto; bottom: calc(100% + 6px); animation-name: popover-above; }
-@keyframes popover-above { from { opacity: 0; transform: translateY(-6px); } }
-.popover-panel.is-start { left: 0; right: auto; }
+.popover-panel.is-above { top: auto; bottom: calc(100% + 6px); transform-origin: bottom right; }
+.popover-panel.is-start { left: 0; right: auto; transform-origin: top left; }
+.popover-panel.is-start.is-above { transform-origin: bottom left; }
+@keyframes popover-in { from { opacity: 0; scale: 0.94; } }
 
 .confirm-chip {
   position: fixed;
@@ -27,13 +28,11 @@
   padding: 12px 12px 10px 16px;
   border: 1px solid var(--overlay-border);
   border-radius: var(--radius-lg);
-  background: var(--glass-raised);
-  backdrop-filter: var(--glass-blur);
+  background: var(--surface-raised);
   color: var(--text);
   box-shadow: var(--shadow-lg);
 }
-.confirm-chip:popover-open { animation: rise 0.15s var(--ease); }
-.confirm-chip.is-above:popover-open { animation-name: popover-above; }
+.confirm-chip:popover-open { animation: popover-in var(--dur-enter) var(--ease-enter); }
 .confirm-chip-msg { display: grid; gap: 4px; padding-right: 4px; font-size: var(--fs-sm); font-weight: 500; line-height: 1.6; }
 .confirm-chip-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 
@@ -45,7 +44,7 @@
   min-height: 40px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: none;
   color: var(--text-2);
   font: inherit;
@@ -64,14 +63,12 @@
   padding: 24px;
   border: 1px solid var(--overlay-border);
   border-radius: var(--radius-lg);
-  /* メニューと同じ --glass-raised にしないのは、暗くした背景の上では半透明の白が灰色に濁って見えるため */
-  background: var(--glass-modal);
-  backdrop-filter: var(--glass-blur);
+  background: var(--surface-raised);
   color: var(--text);
   box-shadow: var(--shadow-lg);
 }
-.modal:popover-open { animation: rise 0.2s var(--ease); }
-.modal::backdrop { background: var(--scrim); backdrop-filter: blur(8px); animation: fade 0.2s; }
+.modal:popover-open { animation: popover-in var(--dur-enter) var(--ease-enter); }
+.modal::backdrop { background: var(--scrim); animation: fade 0.2s; }
 
 .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .modal-head h2 { font-size: var(--fs-lg); }
@@ -87,9 +84,7 @@
     padding: 20px 16px max(20px, env(safe-area-inset-bottom));
     border-width: 1px 0 0;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    /* シートを半透明にしないのは、下に固定した送信ボタンの行が中身を隠せず、スクロールした欄が透けて重なるため */
     background: var(--surface-raised);
-    backdrop-filter: none;
     overscroll-behavior: contain;
   }
   .modal:popover-open { animation: sheet-in 0.28s var(--ease); }

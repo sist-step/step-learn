@@ -27,6 +27,18 @@ function sectionDay(title: string, now = new Date()) {
   return candidates.reduce((a, b) => (Math.abs(b - today.day) < Math.abs(a - today.day) ? b : a))
 }
 
+/** タイトルに書かれた日付の表示（「11/28」）と、タイトルから日付を除いた残り。日付がなければ null */
+export function titleDate(title: string, now = new Date()) {
+  const m = title.match(DATE_IN_TITLE)
+  const day = sectionDay(title, now)
+  if (!m || day == null) return null
+  const rest = `${title.slice(0, m.index)} ${title.slice(m.index! + m[0].length).replace(/^\s*日/, '')}`
+    .replace(/[(（[][\s月火水木金土日曜・,、]*[)）\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return { date: DAY_LABEL.format(day * DAY_MS), rest: rest || title }
+}
+
 export type LessonWhen = 'prev' | 'today' | 'next'
 type Lesson = { id: number; title: string; when: LessonWhen; date: string }
 export type Lessons = { prev?: Lesson; today?: Lesson; next?: Lesson }

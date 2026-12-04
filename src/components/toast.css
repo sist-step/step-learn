@@ -17,21 +17,21 @@
   align-items: flex-start;
   gap: 12px;
   padding: 14px 12px 14px 16px;
-  border: 1px solid color-mix(in srgb, var(--toast-c) 22%, var(--glass-border));
+  border: 0;
   border-radius: 18px;
-  background: linear-gradient(100deg, color-mix(in srgb, var(--toast-c) 16%, var(--glass-raised)), var(--glass-raised) 55%);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: 0 16px 36px -14px color-mix(in srgb, var(--toast-c) 40%, transparent), var(--shadow-sm);
-  color: var(--text);
-  animation: toast-in 0.3s var(--ease);
+  /* 面をカードと同じ白にしないのは、画面の端で本文のカードと見分けがつかず、出たことに気づきにくいため */
+  background: var(--text);
+  box-shadow: var(--shadow-lg);
+  color: var(--bg);
+  animation: toast-in var(--dur-move) var(--ease-spring);
 }
 .toast-info { --toast-c: var(--info); }
 .toast-error { --toast-c: var(--danger); }
-.toast-icon { display: grid; flex: none; color: var(--toast-c); }
+.toast-icon { display: grid; flex: none; color: color-mix(in oklab, var(--toast-c) 55%, var(--bg)); }
 .toast-body { flex: 1; min-width: 0; }
 .toast-title { display: block; font-size: var(--fs-base); font-weight: 650; line-height: 22px; }
-.toast-message { margin-top: 2px; font-size: var(--fs-sm); color: var(--muted); line-height: 1.55; overflow-wrap: anywhere; word-break: auto-phrase; }
-.toast-close { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+.toast-message { margin-top: 2px; font-size: var(--fs-sm); color: color-mix(in srgb, var(--bg) 74%, transparent); line-height: 1.55; overflow-wrap: anywhere; word-break: auto-phrase; }
+.toast-close { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: color-mix(in srgb, var(--bg) 74%, transparent); }
 .toast.leaving { overflow: hidden; pointer-events: none; animation: toast-out 0.8s forwards; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
 /* 区間ごとにイージングを変えるのは、引いて・はじいて・詰めるの 3 つの動きに、それぞれ別の勢いを持たせるため */
@@ -67,5 +67,5 @@
 }
 
 @media (hover: hover) {
-  .toast-close:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+  .toast-close:hover { background: color-mix(in srgb, var(--bg) 16%, transparent); color: var(--bg); }
 }

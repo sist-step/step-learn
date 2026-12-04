@@ -5,18 +5,26 @@ import { IMAGE_ACCEPT, IMAGE_TOO_LARGE, MAX_IMAGE_SIZE } from '../lib/images'
 import { IconButton } from './button'
 import { cx } from './cx'
 import { Icon, type IconName } from './icons'
+import { motionAttrs, type MotionProps } from './motion'
 import { useStyle } from './style'
 
 export type Option = { value: string; label: string }
 
 // size ではなく compact にするのは、input / select がすでに size（表示文字数・行数）という属性を持っているため
-type ControlProps = { compact?: boolean; invalid?: boolean; class?: string }
+type ControlProps = { compact?: boolean; invalid?: boolean; class?: string } & MotionProps
 
 const controlClass = ({ compact, class: cls }: ControlProps) => cx('input', compact && 'input-sm', cls)
 
-export const Input = ({ compact, invalid, class: cls, ...rest }: ControlProps & JSX.IntrinsicElements['input']) => {
+export const Input = ({ compact, invalid, motion, speed, class: cls, ...rest }: ControlProps & JSX.IntrinsicElements['input']) => {
   useStyle('/src/components/form.css')
-  return <input class={controlClass({ compact, class: cls })} aria-invalid={invalid ? 'true' : undefined} {...rest} />
+  return (
+    <input
+      class={controlClass({ compact, class: cls })}
+      aria-invalid={invalid ? 'true' : undefined}
+      {...motionAttrs({ motion, speed })}
+      {...rest}
+    />
+  )
 }
 
 export const Select = ({
@@ -24,12 +32,19 @@ export const Select = ({
   value,
   compact,
   invalid,
+  motion,
+  speed,
   class: cls,
   ...rest
 }: ControlProps & { options: readonly Option[]; value?: string } & JSX.IntrinsicElements['select']) => {
   useStyle('/src/components/form.css')
   return (
-    <select class={controlClass({ compact, class: cls })} aria-invalid={invalid ? 'true' : undefined} {...rest}>
+    <select
+      class={controlClass({ compact, class: cls })}
+      aria-invalid={invalid ? 'true' : undefined}
+      {...motionAttrs({ motion, speed })}
+      {...rest}
+    >
       {options.map((o) => (
         <option value={o.value} selected={o.value === value}>
           {o.label}
@@ -42,12 +57,14 @@ export const Select = ({
 export const Textarea = ({
   value,
   invalid,
+  motion,
+  speed,
   class: cls,
   ...rest
 }: Omit<ControlProps, 'compact'> & { value?: string } & JSX.IntrinsicElements['textarea']) => {
   useStyle('/src/components/form.css')
   return (
-    <textarea class={cx('input', cls)} aria-invalid={invalid ? 'true' : undefined} {...rest}>
+    <textarea class={cx('input', cls)} aria-invalid={invalid ? 'true' : undefined} {...motionAttrs({ motion, speed })} {...rest}>
       {value}
     </textarea>
   )
@@ -99,7 +116,7 @@ type LabeledProps = {
   error?: string
   hint?: Child
   fieldClass?: string
-}
+} & MotionProps
 
 const describedBy = (id: string, hint: Child) => (hint ? `${id}-error ${id}-desc` : `${id}-error`)
 
@@ -368,12 +385,21 @@ export const Switch = ({
   label,
   checked,
   icon,
+  motion,
+  speed,
   class: cls,
   ...rest
-}: { label: Child; checked: boolean; icon?: IconName; class?: string } & JSX.IntrinsicElements['button']) => {
+}: { label: Child; checked: boolean; icon?: IconName; class?: string } & MotionProps & JSX.IntrinsicElements['button']) => {
   useStyle('/src/components/form.css')
   return (
-    <button type="button" role="switch" aria-checked={String(checked)} class={cx('switch', cls)} {...rest}>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={String(checked)}
+      class={cx('switch', cls)}
+      {...motionAttrs({ motion, speed })}
+      {...rest}
+    >
       {icon && <Icon name={icon} size={18} />}
       <span>{label}</span>
       <span class="switch-track" />
@@ -388,6 +414,8 @@ export const SegmentedControl = ({
   label,
   options,
   value = options[0]?.value,
+  motion,
+  speed,
   class: cls,
   ...rest
 }: {
@@ -396,10 +424,11 @@ export const SegmentedControl = ({
   options: readonly SegmentOption[]
   value?: string
   class?: string
-} & JSX.IntrinsicElements['div']) => {
+} & MotionProps &
+  JSX.IntrinsicElements['div']) => {
   useStyle('/src/components/form.css')
   return (
-    <div class={cx('segmented', cls)} role="radiogroup" aria-label={label} {...rest}>
+    <div class={cx('segmented', cls)} role="radiogroup" aria-label={label} {...motionAttrs({ motion, speed })} {...rest}>
       {options.map((o) => (
         <label>
           <input type="radio" name={name} value={o.value} checked={o.value === value} />

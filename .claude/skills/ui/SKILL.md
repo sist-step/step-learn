@@ -20,7 +20,8 @@ description: "STEP Learn の見た目と UI の作り方（既存の UI 部品�
 | `components/markdown.tsx` | `MarkdownEditor` / `Markdown` | Markdown を受け取る欄は `TextAreaField` ではなく `MarkdownEditor`。表示は `Markdown`（生の HTML は通らない） |
 | `components/card.tsx` | `Card` / `DangerRow` / `Block` / `Table` / `Stats` / `Stat` / `LinkCard` | 危険な操作は `Card tone="danger"` と `DangerRow` |
 | `components/overlay.tsx` | `Modal` / `Popover` / `MenuItem` / `ConfirmChip` | 行の「その他の操作」は `Popover class="row-menu"` に `MenuItem` を並べ、危険な操作は `class="is-danger"`。`ConfirmChip` は `AppShell` が置いていて、自分では置かない |
-| `components/ui.tsx` | `PageHeader` / `Tabs` / `TabPanel` / `Chip` / `Alert` / `Breadcrumbs` / `Person` / `EmptyState` / `Avatar` / `Progress` / `ProgressRing` / `formatDate` | `Tabs` を置いた画面では中身を必ず `TabPanel` で包む。一覧が空なら `EmptyState` |
+| `components/ui.tsx` | `PageHeader` / `Tabs` / `TabPanel` / `Chip` / `Alert` / `Breadcrumbs` / `Person` / `EmptyState` / `Avatar` / `Progress` / `ProgressRing` / `Hanamaru` / `Stamp` / `formatDate` | `Tabs` を置いた画面では中身を必ず `TabPanel` で包む（切り替えたときに位置を保つ処理が `TabPanel` を探す）。一覧が空なら `EmptyState`。`Hanamaru` と `Stamp` は完了したことにだけ使う |
+| `components/motion.ts` | `MotionProps` / `motionAttrs` | 動く部品は `motion` / `speed` を受けて `motionAttrs` で要素に付ける |
 | `components/course.tsx` | `CourseCard` / `CourseIcon` / `CourseHeader` / `CourseLiveSync` / `ItemBar` / `ItemEditActions` / `LessonBadge` / `LessonJump` / `OutlineToggle` など | コース配下の画面は `CourseHeader` でタブを出す |
 | `features/code/components/code.tsx` | `CodeInput` / `CodeField` / `CodeWorkspace` と編集画面のカード | コードを受け取る欄は `TextAreaField` ではなく `CodeField` |
 | `features/quiz/components/quiz.tsx` / `quiz-animal.tsx` | 小テストの編集欄・解答・結果・動物のキャラクター | |
@@ -81,28 +82,32 @@ Moodle モードの種類ごとの入力欄（`moodle-mode/extra-kinds.tsx`）�
 - 文字の大きさは「ページタイトル `--fs-3xl` → カード・セクションの見出し `--fs-lg` → 行のタイトル `--fs-md` → 本文 `--fs-base` → メタ `--fs-sm` / `--fs-xs`」の段から選び、間の大きさを作らない（例外は iOS の拡大を避ける入力欄の 16px と、ロゴ・`kbd` などの部品固有の大きさ）
 - 入力欄とボタンの高さは `--control-h` / `--control-h-sm` / `--control-h-lg`
 - 状態色を文字に使うときは `--danger-text` などの `-text`（`--danger` は背景や枠用で、文字にすると薄い）。塗りのボタンは `--danger-strong` / `--success-strong`
-- 「今いる場所」（選択中のタブ・メニュー・セクション番号）は `--c-ink` / `--c-soft`。コース配下ではコースの色になる。主ボタンは `--primary` のまま
-- `--primary` の塗りは主ボタンとスイッチのオンだけ。切り替え（`SegmentedControl` など）はトラック（`--track`）とつまみ（`--thumb`）で示す
+- 色の役割を混ぜない。黄色（`--primary`）は押すもの（主ボタン・スイッチのオン・選んだ日付）と今日の回、蛍光ペン（`--mark`）は「今いる場所」（選択中のタブ・メニュー・目次）と入力欄のフォーカスの輪、赤ペン（`--pen` / `--pen-soft` / `--pen-text`）は完了・正解の印だけ。緑（`--success`）を完了の意味で使わない
+- 不正解や未完了を赤で示さない。中立の面（`--surface-3` と `--border-strong`）で示す
+- コースの色（`--c1` など）はコースの印（頭文字のタイル・カバー）にだけ使い、「今いる場所」や文字には使わない
+- 黄色の面の文字は `--on-primary`、輪郭は `box-shadow: var(--primary-edge)`
+- 切り替え（`SegmentedControl` など）はトラック（`--track`）とつまみ（`--thumb`）で示す
+- アイテムの種類の色は色相（`--kh`）だけを変える。灰色にするときは `--kc: 0`
 - 操作部品の輪郭は `--field-border`、ほかの面の上に重なる面は `--surface-raised`（輪郭は `--overlay-border`）
 - 薄い色は `color-mix(in srgb, var(--primary) 12%, transparent)`
-- 灰色を足すときは、既存の中立色と同じわずかに寒色に寄せた温度に合わせる
+- 灰色を足すときは、既存の中立色と同じ紙の色（わずかに暖色）に合わせる
 - トークンを足すときは `:root` と `:root[data-theme='dark']` の両方に定義する
 
-### ガラスの面
+### 面
 
-背景の色のにじみ（`layout.css` の `.content::before`）の上に、半透明のガラスの面を置く。
+紙の色の背景（`--bg`）に、不透明の面を置く。半透明・ぼかし（`backdrop-filter`）・飾りのグラデーション・色の付いた影は使わない。
 
-- ページに直接置く面（カード・タイル・表・検索欄）は `--glass` ＋ `--glass-border` ＋ `--shadow-card`。`--glass` はグラデーションなので `background` にだけ使い、`color-mix()` には渡さない（薄くするなら `--glass-faint`）
-- カードの中に置く面（入力欄・行・小さな部品）は不透明の `--surface` / `--surface-2` と `--card-border`
-- カードには `backdrop-filter` を付けない。枚数だけぼかしを合成し直すことになり、スクロールが重くなる。ぼかし（`--glass-blur`）は本文の上に重なる面（ヘッダー・ポップオーバー・トースト・AI パネル・モーダル）にだけ付ける
-- `backdrop-filter` や `view-transition-name` の付いた要素の中に、その外へはみ出すガラスの面を置かない（ぼかしの範囲が区切られて、はみ出した部分がぼけない。ヘッダーの中のポップオーバーが不透明なのはこのため）
-- スマホ幅で下から出すシートは、下に固定した行で中身を隠すので不透明（`--surface-raised`）のまま
-- アイテムを読む画面（`.reader`）の面は影を `--shadow-rest` にする。本文・前後のアイテム・目次がそれぞれ浮いて見えると落ち着かないため
-- ガラスの面は必ずトークンで書く。`prefers-reduced-transparency` / `prefers-contrast` で `base.css` がトークンを不透明の面に置き換えるので、`rgb(255 255 255 / 0.6)` のように直接書くと切り替えが効かない
+- ページに直接置く面（カード・表）は `--surface` ＋ `--card-border`。影は付けない
+- カードの中の沈んだ面は `--surface-2` / `--surface-3`、入力欄と、ほかの面の上に重なる面（メニュー・モーダル）は `--surface-raised`。影（`--shadow-lg`）は重なる面にだけ付ける
+- 入力欄とボタンの枠は `var(--bw)`、カードの枠は 1px
+- 見た目のテーマは 1 つ。`users.theme` の列は、テーマを増やすときに引き継ぐために残してある
 
-### テーマ
+### 動き
 
-既定（ガラス）以外のテーマは `<html data-ui-theme>` で切り替わる。部品の CSS はトークンで書き、テーマごとの上書きは `features/theme/themes/<テーマ>.css` にだけ書く。テーマを足すときは `features/theme/theme.ts` の `THEMES` に足して型エラーになる Record を埋め、`lib/schema.ts` の CHECK（`users_theme`）も変えてマイグレーションを生成する。
+- 時間は `--dur`（色）・`--dur-focus`（入力欄の輪）・`--dur-press`（押した感触）・`--dur-move`（位置が動くもの）・`--dur-enter`（出てくるもの）、イージングは `--ease` と、行き過ぎて戻る `--ease-press` / `--ease-move` / `--ease-enter` から選ぶ。秒数やベジェ曲線を直接書かない（`data-speed` / `data-motion` が効かなくなる）
+- 押した感触は `scale`、位置は `translate` で付ける（`transform` は使わない）
+- 利用者の操作に答える動きだけを付ける。表示のたびに繰り返す動き・動き続ける動きは付けない。完了の直後だけ動かすものは、`client.ts` がその場で付けるクラス（`is-fresh`）で分ける
+- 切り替えで中身の高さが変わる部品は、切り替えた前後で押した場所が動かないようにする（タブは `client.ts` の `holdTabScroll`）
 
 ### ダークモード
 
@@ -111,8 +116,8 @@ Moodle モードの種類ごとの入力欄（`moodle-mode/extra-kinds.tsx`）�
 ### 操作と形
 
 - `:hover` は `@media (hover: hover)` の中に書く（タッチ端末でタップ後にホバーの見た目が残らないように）。押下のフィードバックは `base.css` の `@media (hover: none)` にまとめてある
-- ホバーで持ち上げる面は `--glass-hover` ＋ `--shadow` ＋ `translateY(-2px)`
-- フォーカスは全体の `:focus-visible` に任せる。入力欄は `border-color: var(--focus)` と `box-shadow: var(--ring-field)`
+- ホバーで持ち上げる面（リンクになっているカード）は `border-color: var(--field-border)` ＋ `--shadow` ＋ `translateY(-2px)`
+- フォーカスは全体の `:focus-visible` に任せる。入力欄は `border-color: var(--focus)` と `box-shadow: var(--ring-field)`。輪をフェードさせるので、ふだんの `box-shadow` は `0 0 0 0 transparent` にしておく
 - 入力欄の角丸は `--radius-field`、ボタン・タブ・検索欄・Segmented はピル（`999px`）
 - 粗いポインター（`@media (max-width: 640px), (pointer: coarse)`）ではタップ領域を `--tap` 以上にする
 - ブレークポイントは既存の `max-width: 640px` / `900px` に合わせる。AI のパネルを開くと本文だけが狭くなるので、本文の中の組み替えは画面の幅ではなく `@container` で決める
@@ -137,7 +142,7 @@ Moodle モードの種類ごとの入力欄（`moodle-mode/extra-kinds.tsx`）�
 
 ## クライアント JS（src/client.ts）
 
-- データを変える操作はフォーム送信で作る。ダークモードのような表示だけの状態は端末ごとの設定に保存し、POST のルートは作らない（テーマだけは最初の描画で CSS を出すためにアカウントに保存する）
+- データを変える操作はフォーム送信で作る。ダークモードのような表示だけの状態は端末ごとの設定に保存し、POST のルートは作らない
 - 要素には `data-*` で目印を付け、`document` へのイベント委譲で拾う（要素ごとに addEventListener しない）
 - body を差し替えても `<script>` は実行されない。毎回の表示で要る初期化は `initPage()` に足す
 - 区切りは `// --- 何の処理か` の見出しに合わせる

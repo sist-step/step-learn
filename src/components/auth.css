@@ -1,14 +1,10 @@
-/* ページの外側も画面の背景色にそろえるのは、Mac のトラックパッドで上下の端を越えてスクロールしたときに、暗い背景の外に明るい既定の --bg が見えないようにするため */
 :root:has(.auth), :root:has(.auth) body { background: var(--auth-stage); }
 .auth {
   display: grid;
   place-items: center;
   min-height: 100dvh;
   padding: 24px;
-  background:
-    radial-gradient(50% 40% at 50% 0%, color-mix(in srgb, var(--art-shine) 14%, transparent), transparent 70%),
-    radial-gradient(45% 35% at 50% 100%, color-mix(in srgb, var(--art-mid) 45%, transparent), transparent 70%),
-    var(--auth-stage);
+  background: var(--auth-stage);
 }
 .auth-frame {
   display: grid;
@@ -17,9 +13,9 @@
   width: min(1180px, 100%);
   min-height: var(--auth-frame-h);
   padding: 12px;
+  border: 1px solid var(--card-border);
   border-radius: 34px;
-  background: color-mix(in srgb, var(--art-shine) 6%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--art-shine) 10%, transparent), 0 40px 80px rgb(0 0 0 / 0.45);
+  background: var(--surface);
 }
 .auth-main {
   position: relative;
@@ -29,12 +25,10 @@
   justify-content: center;
   padding: 48px 40px;
   border-radius: 24px;
-  background: linear-gradient(170deg, var(--surface) 30%, color-mix(in srgb, var(--art-bright) 10%, var(--surface)));
-  box-shadow: 0 0 0 1px var(--border), 12px 0 40px rgb(0 0 0 / 0.25);
 }
-.auth-column { width: 100%; max-width: 360px; animation: rise 0.35s var(--ease); }
+.auth-column { width: 100%; max-width: 360px; animation: rise var(--dur-move) var(--ease); }
 .auth-column > .brand { margin-bottom: 28px; }
-.auth-card h1 { font-size: var(--fs-2xl); font-weight: 650; }
+.auth-card h1 { font-size: var(--fs-2xl); font-weight: 750; }
 .auth-card > p { min-height: 2lh; margin: 6px 0 24px; word-break: auto-phrase; }
 .auth-card h1 + :is(form, .alert) { margin-top: 24px; }
 .auth-card .alert { margin-bottom: 18px; }
@@ -48,7 +42,7 @@
 .auth-switch a { font-weight: 600; }
 .auth .empty-page { padding-top: 0; }
 
-.auth-art { position: relative; margin-left: -28px; overflow: hidden; border-radius: 0 24px 24px 0; background: radial-gradient(80% 60% at 45% 55%, color-mix(in srgb, var(--art-mid) 55%, transparent), transparent), var(--art-deep); }
+.auth-art { position: relative; overflow: hidden; border-radius: 24px; background: radial-gradient(80% 60% at 45% 55%, color-mix(in srgb, var(--art-mid) 55%, transparent), transparent), var(--art-deep); }
 .auth-art::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 90% at 60% 45%, transparent 55%, color-mix(in srgb, var(--art-deep) 70%, transparent)); }
 .auth-art-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 0.6s var(--ease); }
 .auth-art-canvas.is-ready { opacity: 1; }
@@ -60,7 +54,7 @@
   /* 狭い画面ではフォームの面が画面いっぱいに広がるので、端の外側もその色にそろえる */
   :root:has(.auth), :root:has(.auth) body { background: var(--surface); }
   .auth { padding: 0; place-items: stretch; }
-  .auth-frame { grid-template-columns: 1fr; min-height: 100dvh; padding: 0; border-radius: 0; box-shadow: none; }
-  .auth-main { align-items: flex-start; padding: 48px 20px; border-radius: 0; box-shadow: none; }
+  .auth-frame { grid-template-columns: 1fr; min-height: 100dvh; padding: 0; border: 0; border-radius: 0; }
+  .auth-main { align-items: flex-start; padding: 48px 20px; border-radius: 0; }
   .auth-art { display: none; }
 }

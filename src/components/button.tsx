@@ -1,6 +1,7 @@
 import type { Child, JSX } from 'hono/jsx'
 import { cx } from './cx'
 import { Icon, type IconName } from './icons'
+import { motionAttrs, type MotionProps } from './motion'
 import { useStyle } from './style'
 
 type ButtonVariant = 'default' | 'primary' | 'ghost' | 'danger' | 'danger-outline' | 'success'
@@ -16,7 +17,7 @@ type ButtonOwnProps = {
   iconEnd?: IconName
   class?: string
   children?: Child
-}
+} & MotionProps
 
 type ButtonProps = ButtonOwnProps &
   (
@@ -25,9 +26,24 @@ type ButtonProps = ButtonOwnProps &
     | ({ href?: undefined; as?: undefined } & JSX.IntrinsicElements['button'])
   )
 
-export const Button = ({ variant = 'default', size = 'md', block, icon, iconEnd, class: cls, children, as, ...rest }: ButtonProps) => {
+export const Button = ({
+  variant = 'default',
+  size = 'md',
+  block,
+  icon,
+  iconEnd,
+  motion,
+  speed,
+  class: cls,
+  children,
+  as,
+  ...rest
+}: ButtonProps) => {
   useStyle('/src/components/button.css')
-  const className = cx('btn', variant !== 'default' && `btn-${variant}`, size !== 'md' && `btn-${size}`, block && 'btn-block', cls)
+  const props = {
+    class: cx('btn', variant !== 'default' && `btn-${variant}`, size !== 'md' && `btn-${size}`, block && 'btn-block', cls),
+    ...motionAttrs({ motion, speed }),
+  }
   const content = (
     <>
       {icon && <Icon name={icon} size={ICON_SIZES[size]} />}
@@ -37,21 +53,21 @@ export const Button = ({ variant = 'default', size = 'md', block, icon, iconEnd,
   )
   if (rest.href !== undefined) {
     return (
-      <a class={className} {...rest}>
+      <a {...props} {...rest}>
         {content}
       </a>
     )
   }
   if (as === 'span') {
     return (
-      <span class={className} {...rest}>
+      <span {...props} {...rest}>
         {content}
       </span>
     )
   }
   // type の既定を button にするのは、フォームの中に置いただけで送信ボタンになる事故を防ぐため。送信するときは type="submit" を明示する
   return (
-    <button type="button" class={className} {...rest}>
+    <button type="button" {...props} {...rest}>
       {content}
     </button>
   )
@@ -63,7 +79,7 @@ type IconButtonOwnProps = {
   danger?: boolean
   iconSize?: number
   class?: string
-}
+} & MotionProps
 
 type IconButtonProps = IconButtonOwnProps &
   (
@@ -72,9 +88,14 @@ type IconButtonProps = IconButtonOwnProps &
     | ({ href?: undefined; as?: undefined } & JSX.IntrinsicElements['button'])
   )
 
-export const IconButton = ({ icon, label, danger, iconSize = 16, class: cls, title, as, ...rest }: IconButtonProps) => {
+export const IconButton = ({ icon, label, danger, iconSize = 16, motion, speed, class: cls, title, as, ...rest }: IconButtonProps) => {
   useStyle('/src/components/button.css')
-  const props = { class: cx('icon-btn', danger && 'danger', cls), 'aria-label': label, title: title ?? label }
+  const props = {
+    class: cx('icon-btn', danger && 'danger', cls),
+    'aria-label': label,
+    title: title ?? label,
+    ...motionAttrs({ motion, speed }),
+  }
   const glyph = <Icon name={icon} size={iconSize} />
   if (rest.href !== undefined) {
     return (

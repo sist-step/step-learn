@@ -16,6 +16,17 @@ export function titleNumber(title: string): TitleNumber | null {
   return leading ? { num: leading[1]!, label: leading[1]! } : null
 }
 
+/** タイトルから、自分で持っている番号（titleNumber が読むもの）を除いた残り。除くと何も残らなければタイトルのまま */
+export function titleWithoutNumber(title: string) {
+  const pattern = [LESSON_NUMBER, LEADING_WORD_NUMBER, LEADING_NUMBER].find((p) => p.test(title))
+  if (!pattern) return title
+  const rest = title
+    .replace(pattern, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s:：・-]+|[\s:：・-]+$/g, '')
+  return rest || title
+}
+
 export type ItemPeriod = { opensAt: number | null; closesAt: number | null }
 
 export type PeriodState = { when: 'before'; at: number } | { when: 'open'; at: number; soon: boolean } | { when: 'closed' }

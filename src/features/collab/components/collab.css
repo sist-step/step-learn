@@ -281,7 +281,7 @@
 /* ===== キャンバス */
 .collab-board .collab-stage { display: flex; }
 .collab-board .collab-stage > .stage { flex: 1; }
-.board-palette, .board-zoom, .board-colors { position: absolute; z-index: 5; display: flex; gap: 2px; padding: 4px; border: 1px solid var(--overlay-border); border-radius: 14px; background: var(--glass-raised); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow); }
+.board-palette, .board-zoom, .board-colors { position: absolute; z-index: 5; display: flex; gap: 2px; padding: 4px; border: 1px solid var(--overlay-border); border-radius: 14px; background: var(--surface-raised); box-shadow: var(--shadow); }
 .board-palette { left: 12px; top: 50%; flex-direction: column; translate: 0 -50%; }
 .board-palette .collab-menu .popover-panel { left: calc(100% + 8px); top: 0; }
 .board-colors { left: 68px; top: 12px; }

@@ -25,7 +25,6 @@ import { COLLAB_KINDS, COLLAB_SCOPES } from '../features/collab/collab'
 import { DEFAULT_PASS_PERCENT, QUIZ_LOOKS, type QuizAnswerRecord, type QuizQuestion } from '../features/quiz/quiz'
 import { PUBLICATION_STATUSES } from '../features/publication/publication'
 import type { SurveyAnswer, SurveyQuestion } from '../features/survey/survey'
-import { DEFAULT_THEME, THEMES } from '../features/theme/theme'
 import type { RunResult } from '../features/code/sandbox'
 import { USER_BATCH_KINDS } from '../features/admin/user-batch'
 import { COMPLETIONS, FILE_OPENS, LOG_KINDS, MANAGED_ROLES } from './types'
@@ -47,8 +46,10 @@ export const users = sqliteTable(
     role: text('role', { enum: ['admin', 'teacher', 'student'] })
       .notNull()
       .default('student'),
-    // 端末ごと（localStorage）にしないのは、サーバーが最初の描画からテーマの CSS を <head> に出して、既定の見た目が一瞬見えるのを避けるため
-    theme: text('theme', { enum: THEMES }).notNull().default(DEFAULT_THEME),
+    // 見た目を 1 つにしても列を消さないのは、テーマをまた増やす予定があり、選んであった値をそのとき引き継げるようにするため
+    theme: text('theme', { enum: ['glass', 'soft', 'cute'] })
+      .notNull()
+      .default('glass'),
     createdAt: integer('created_at').notNull().default(now),
   },
   (t) => [

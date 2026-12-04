@@ -1,10 +1,11 @@
 /* ===== マスコット */
 .mascot {
+  /* 輪と頬をテーマのトークン（--accent・--danger）から取らないのは、見た目を変えてもマスコットは同じ色のままにするため */
   --mascot-ink: var(--text);
-  --mascot-ring: var(--accent);
+  --mascot-ring: #00f0ff;
   --mascot-face: var(--art-shine);
   --mascot-eye: var(--art-deep);
-  --mascot-cheek: color-mix(in srgb, var(--danger) 40%, transparent);
+  --mascot-cheek: rgb(229 72 77 / 0.4);
   --mascot-stand-text: var(--surface);
   display: inline-flex;
   align-items: flex-start;
@@ -352,19 +353,14 @@
 
 /* ----- 遊び場（MascotYard）。足場の上辺を client.ts の WALKER_GROUNDS が読んで、WalkingMascot を歩かせる */
 .mascot-yard { position: relative; height: 236px; }
-.mascot-yard-block { position: absolute; border: 1px solid var(--glass-border); border-radius: 999px; box-shadow: var(--shadow-card); }
-/* 床を白いガラスの箱にしないのは、中身のない空のカードに見えるため。色を付けた細い板にして、足場だと分かるようにする */
+.mascot-yard-block { position: absolute; border: 1px solid var(--card-border); border-radius: 999px; box-shadow: var(--shadow-card); }
+/* 床を白い箱にしないのは、中身のない空のカードに見えるため。色を付けた細い板にして、足場だと分かるようにする */
 .mascot-yard-block.is-floor {
   right: 0;
   bottom: 0;
   left: 0;
   height: 26px;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--accent) 24%, var(--surface)),
-    color-mix(in srgb, var(--aura-2) 18%, var(--surface)) 55%,
-    color-mix(in srgb, var(--aura-3) 20%, var(--surface))
-  );
+  background: var(--surface-3);
 }
 /* 浮いた足場を床のすぐ上に置かないのは、床を歩くマスコットの頭が足場に当たって見えるため */
 .mascot-yard-block.is-shelf {
@@ -372,7 +368,7 @@
   left: 5%;
   width: 36%;
   height: 26px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 30%, var(--surface)), color-mix(in srgb, var(--accent) 12%, var(--surface)));
+  background: var(--primary-soft);
 }
 .mascot-yard-block.is-box {
   right: 9%;
@@ -380,7 +376,7 @@
   width: min(136px, 40%);
   height: 64px;
   border-radius: 22px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--aura-3) 26%, var(--surface)), color-mix(in srgb, var(--aura-2) 16%, var(--surface)));
+  background: var(--surface-3);
 }
 @media (max-width: 640px) {
   .mascot-yard-block.is-shelf { left: 0; width: 46%; }
