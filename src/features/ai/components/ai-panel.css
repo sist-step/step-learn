@@ -349,6 +349,10 @@
 .ai-input[data-expanded] :is(.ai-textarea, .ai-ghost) { order: -1; flex-basis: 100%; padding-right: 6px; }
 .ai-input[data-expanded]::before { content: ''; flex: 1; order: 1; }
 .ai-input[data-expanded] > :is(.ai-voice-cancel, .ai-voice, .ai-send, .ai-stop) { order: 2; }
+/* client.ts の AI_TOUCH_ONLY と同じ条件。タッチだけの端末では Enter で送らず改行するため */
+@media (hover: none) and (pointer: coarse) {
+  .ai-note-type { display: none; }
+}
 
 /* ===== 音声入力（client.ts の startAiVoice。録音中は入力欄の代わりに、文字にした途中の結果を薄く出す） */
 .ai-voice, .ai-voice-cancel { flex: none; border-radius: 999px; }
