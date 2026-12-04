@@ -89,7 +89,11 @@ function scrollAiLog(force = false) {
 }
 
 function fitAiInput(input: HTMLTextAreaElement) {
+  const box = input.closest<HTMLElement>('.ai-input')
   input.style.height = 'auto'
+  // 1 行に戻っても空になるまで広げたままにするのは、幅が変わって折り返しが減り、広げる・戻すを繰り返さないため
+  if (!input.value) box?.removeAttribute('data-expanded')
+  else if (input.scrollHeight > input.clientHeight) box?.setAttribute('data-expanded', '')
   input.style.height = `${input.scrollHeight}px`
 }
 
