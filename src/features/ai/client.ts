@@ -89,9 +89,16 @@ function scrollAiLog(force = false) {
 }
 
 function fitAiInput(input: HTMLTextAreaElement) {
+  const box = input.closest<HTMLElement>('.ai-input')
   input.style.height = 'auto'
+  // 1 行に戻っても空になるまで広げたままにするのは、幅が変わって折り返しが減り、広げる・戻すを繰り返さないため
+  if (!input.value) box?.removeAttribute('data-expanded')
+  else if (input.scrollHeight > input.clientHeight) box?.setAttribute('data-expanded', '')
   input.style.height = `${input.scrollHeight}px`
 }
+
+// 画面の幅で決めないのは、キーボードをつないだタブレットや狭いウィンドウでも、押せる Shift の有無は幅と関係ないため
+const AI_TOUCH_ONLY = '(hover: none) and (pointer: coarse)'
 
 export const aiDocked = () => matchMedia(AI_PANEL_DOCKED).matches
 
@@ -218,6 +225,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape' && !aiDocked() && aiPanel()?.contains(input)) return setAiOpen(false)
   if (!(input instanceof HTMLTextAreaElement) || !input.matches('.ai-textarea') || e.key !== 'Enter' || e.shiftKey) return
+  if (matchMedia(AI_TOUCH_ONLY).matches) return
   // keyCode も見るのは、Safari では変換を確定した Enter の keydown で isComposing が false になるため
   if (e.isComposing || e.keyCode === 229) return
   e.preventDefault()
