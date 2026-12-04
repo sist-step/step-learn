@@ -8,17 +8,15 @@
   gap: 12px;
   margin: 4px 0 16px;
   padding: 12px 0;
-  background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur);
+  background: var(--bg);
 }
-/* 最初から背景を敷いたままにしないのは、止まる前は背景のグラデーションの上に四角い帯が浮いて見えるため */
 @supports (animation-timeline: scroll()) {
-  .editor-head { background: none; backdrop-filter: none; animation: editor-head-stuck linear both; animation-timeline: scroll(root); animation-range: 0 48px; }
+  .editor-head { background: none; animation: editor-head-stuck linear both; animation-timeline: scroll(root); animation-range: 0 48px; }
 }
-@keyframes editor-head-stuck { to { background: var(--glass-chrome); backdrop-filter: var(--glass-blur); } }
+@keyframes editor-head-stuck { to { background: var(--bg); } }
 .editor-head .item-icon { width: 40px; height: 40px; border-radius: 10px; flex: none; }
 .editor-head-text { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.3; }
-.editor-head h1 { font-size: var(--fs-2xl); font-weight: 650; }
+.editor-head h1 { font-size: var(--fs-2xl); font-weight: 750; }
 .editor-head-actions { display: flex; gap: 8px; flex: none; }
 
 .editor { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px 24px; align-items: start; }
@@ -89,15 +87,14 @@
 @media (hover: hover) {
   .reader-head > .eyebrow a:hover { color: var(--text); }
 }
-.reader-head h1 { font-size: var(--fs-3xl); font-weight: 650; flex: 1; min-width: 0; }
+.reader-head h1 { font-size: var(--fs-3xl); font-weight: 750; flex: 1; min-width: 0; }
 .reader-head .item-icon { width: 36px; height: 36px; border-radius: 9px; }
 .reader-main > .alert { margin-bottom: 20px; }
 .reader-sheet {
   padding: clamp(20px, 3vw, 40px);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-lg);
-  /* ほかのカードと同じ --glass にしないのは、長い本文を読む面では背景の色が透けると文字が読みにくくなるため */
-  background: var(--glass-read);
+  background: var(--surface);
   box-shadow: var(--shadow-rest);
 }
 .reader-sheet .prose { max-width: 70ch; }
@@ -130,7 +127,9 @@
 
 .complete-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 40px 0 8px; padding-top: 32px; border-top: 1px solid var(--border); }
 .complete-bar .btn { min-width: 200px; }
-.complete-bar .btn[aria-pressed='true'] .icon { animation: pop 0.35s var(--ease); }
+/* 完了済みを緑の塗りにしないのは、完了の印を赤ペンにそろえて、押すもの（黄色）と見分けるため */
+.complete-bar .btn[aria-pressed='true'] { --btn-bg: var(--pen-soft); --btn-fg: var(--pen-text); --btn-border: var(--pen); background: var(--pen-soft); }
+.complete-bar .btn[aria-pressed='true'] .icon { animation: pop var(--dur-move) var(--ease-spring); }
 
 .pager { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 28px; }
 .pager-link {
@@ -139,9 +138,9 @@
   align-items: center;
   column-gap: 12px;
   padding: 14px 14px 14px 18px;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-lg);
-  background: var(--glass);
+  background: var(--surface);
   color: var(--text);
   font-weight: 600;
   min-width: 0;
@@ -170,7 +169,7 @@
 .pager-next .pager-arrow { background: var(--c-soft); color: var(--c-ink); }
 .pager-next .pager-title { color: var(--c-ink); }
 @media (hover: hover) {
-  .pager-link:hover { background: var(--glass-hover); box-shadow: var(--shadow-card); transform: translateY(-1px); }
+  .pager-link:hover { background: var(--surface-2); box-shadow: var(--shadow-card); transform: translateY(-1px); }
   .pager-next:hover .pager-arrow { translate: 2px 0; }
   .pager-prev:hover .pager-arrow { translate: -2px 0; }
 }
@@ -196,9 +195,9 @@
 .outline-section ul { list-style: none; margin: 0; padding: 0; }
 .outline-link { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; color: var(--text-2); font-size: var(--fs-sm); }
 @media (hover: hover) {
-  .outline-link:hover { background: var(--glass-hover); text-decoration: none; }
+  .outline-link:hover { background: var(--surface-2); text-decoration: none; }
 }
-.outline-link.active { background: var(--c-soft); color: var(--c-ink); font-weight: 600; }
+.outline-link.active { background: var(--mark); color: var(--text); font-weight: 650; }
 .outline-title.is-hidden { display: flex; align-items: center; gap: 6px; }
 .outline-link.is-hidden:not(.active), .outline-title.is-hidden { color: var(--muted); }
 .outline-hidden { flex: none; margin-left: auto; }
@@ -212,9 +211,9 @@
   border: 1.5px solid var(--field-border);
   color: var(--on-primary);
 }
-.outline-dot.done { background: var(--success-strong); border-color: var(--success-strong); color: var(--on-strong); }
+.outline-dot.done { background: var(--pen); border-color: var(--pen); color: var(--on-strong); }
 .outline-kind { flex: none; color: var(--muted); }
-.outline-link.active .outline-kind { color: var(--c-ink); }
+.outline-link.active .outline-kind { color: var(--text); }
 .outline-sub { display: flex; align-items: center; gap: 6px; padding: 6px 10px 2px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); }
 .outline-sub.is-hidden { color: var(--muted); }
 .is-nested > .outline-link { margin-left: 16px; }

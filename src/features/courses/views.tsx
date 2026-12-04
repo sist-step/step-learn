@@ -1,3 +1,4 @@
+import type { Child } from 'hono/jsx'
 import {
   AddSectionButton,
   CourseForm,
@@ -39,7 +40,7 @@ import { WalkingMascot } from '../../components/mascot'
 import { MenuItem, Modal, Popover } from '../../components/overlay'
 import { Styles } from '../../components/style'
 import { RestrictionNote } from '../../components/restriction'
-import { Chip, EmptyState, formatDateTime, PageHeader, TabPanel } from '../../components/ui'
+import { Chip, EmptyState, formatDateTime, Hanamaru, PageHeader, Stamp, TabPanel } from '../../components/ui'
 import { CourseCard, shownByDefault, type CourseCardData } from '../../components/course'
 import type { CourseAvailability } from '../../lib/availability'
 import { courseImageUrl, type CourseImageKind } from '../../lib/course-images'
@@ -47,14 +48,14 @@ import { coursePath } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
 import { MAX_IMAGE_SIZE } from '../../lib/images'
 import { fileOpening } from '../../lib/preview'
-import { findLessons, lessonWhen, olderLessonIds, type LessonWhen } from '../../lib/section-date'
+import { findLessons, lessonWhen, olderLessonIds, titleDate, type LessonWhen } from '../../lib/section-date'
 import { entryItems, sectionOptions, sectionTree, treeItems, type TreeEntry } from '../../lib/section-tree'
 import { formatBytes } from '../../lib/bytes'
 import { CODE_LANGUAGE_LABELS, type CodeLanguage } from '../code/code'
 import { folderBase, type FolderView } from '../folder/folder'
 import type { Availability } from '../../lib/restriction'
 import { COMPLETION_LABELS, ITEM_TYPES, ITEM_TYPE_LABELS, type Completion, type Item, type ItemType, type Section } from '../../lib/types'
-import { periodState, titleNumber, type ItemPeriod, type PeriodState, type TitleNumber } from './courses'
+import { periodState, titleNumber, titleWithoutNumber, type ItemPeriod, type PeriodState, type TitleNumber } from './courses'
 
 export type ItemLite = Pick<
   Item,
@@ -309,7 +310,7 @@ const ItemRow = ({
           data-complete-check={item.id}
           data-done={done ? 'true' : 'false'}
         >
-          <Icon name="check" size={14} />
+          <Hanamaru />
         </span>
       )}
       {isStudent && completion === 'manual' && (
@@ -322,7 +323,7 @@ const ItemRow = ({
             title={done ? '完了済み' : '完了にする'}
             disabled={locked}
           >
-            <Icon name="check" size={14} />
+            <Hanamaru />
           </button>
         </form>
       )}
@@ -660,29 +661,44 @@ const SubsectionRow = ({ section, list, ctx }: { section: Section; list: ItemLit
   )
 }
 
-type SectionLink = { id: number; title: string; label: string; when?: LessonWhen; complete: boolean }
+type SectionLink = {
+  id: number
+  title: string
+  label: string
+  name: string
+  num: Child
+  date?: string
+  when?: LessonWhen
+  complete: boolean
+}
 
-// セクションが少ないコースで出さないのは、1 画面に収まる数なら目次がなくても見渡せ、帯のぶんだけ教材が下がるため
+// セクションが少ないコースで出さないのは、1 画面に収まる数なら目次がなくても見渡せ、目次のぶんだけ教材が狭くなる（狭い画面では下がる）ため
 const SECTION_NAV_MIN = 4
 
 // リンクにも data-lesson-jump を付けるのは、右下のボタンと同じように、閉じているセクションを開いてから移動するため
 // 完了の印を完了したセクションにだけ描かないのは、コースのページで完了を切り替えたときに、client.ts が is-complete を付け替えるだけで印を出せるようにするため
 const SectionNav = ({ links }: { links: SectionLink[] }) => (
-  <nav class="section-nav" aria-label="セクションの目次" data-toc>
-    {links.map((l) => (
-      <a
-        href={`#section-${l.id}`}
-        class={cx('section-nav-link', l.when && `is-${l.when}`, l.complete && 'is-complete')}
-        data-lesson-jump={l.id}
-        title={l.title}
-      >
-        <Icon name="check" size={12} />
-        <span class="truncate">{l.label}</span>
-        <span class="section-nav-done sr-only">完了</span>
-        {l.when === 'today' && <span class="section-nav-when">今日</span>}
-      </a>
-    ))}
-  </nav>
+  <div class="section-nav-slot">
+    <nav class="section-nav" aria-label="セクションの目次" data-toc>
+      {links.map((l) => (
+        <a
+          href={`#section-${l.id}`}
+          class={cx('section-nav-link', l.when && `is-${l.when}`, l.complete && 'is-complete')}
+          data-lesson-jump={l.id}
+          title={l.title}
+        >
+          <span class="section-nav-num" aria-hidden="true">
+            <span class="section-nav-order">{l.num}</span>
+            <Icon name="check" size={12} />
+          </span>
+          <span class="section-nav-short truncate">{l.label}</span>
+          <span class="section-nav-name">{l.name}</span>
+          <span class="section-nav-done sr-only">完了</span>
+          {l.when === 'today' ? <span class="section-nav-when">今日</span> : l.date && <span class="section-nav-date">{l.date}</span>}
+        </a>
+      ))}
+    </nav>
+  </div>
 )
 
 export const CoursePage = ({
@@ -799,13 +815,21 @@ export const CoursePage = ({
   }
   const navLinks: SectionLink[] = cards
     .filter((card) => !card.section.hidden)
-    .map((card) => ({
-      id: card.section.id,
-      title: card.section.title,
-      label: card.own?.label ?? card.section.title,
-      when: card.when,
-      complete: card.complete,
-    }))
+    .map((card) => {
+      const dated = titleDate(card.section.title)
+      const undated = dated?.rest ?? card.section.title
+      return {
+        id: card.section.id,
+        title: card.section.title,
+        label: card.own?.label ?? card.section.title,
+        // 丸が並びの順の番号のときにタイトルの番号を除かないのは、「第9回」が目次のどこにも出なくなるため
+        name: numbered && card.own ? titleWithoutNumber(undated) : undated,
+        num: numberOf(card.section, card.own),
+        date: dated?.date,
+        when: card.when,
+        complete: card.complete,
+      }
+    })
   const todayItems = cards.find((card) => card.when === 'today')?.shown.filter(openable) ?? []
   // 今日の回を先にするのは、順番で最初の未完了だけを見ると、前の回の任意の課題を飛ばした人が、いつまでもその回へ連れていかれるため
   const todayNext = todayItems.find((it) => isTracked(it) && !done.has(it.id)) ?? (todayItems.some(isTracked) ? undefined : todayItems[0])
@@ -881,89 +905,102 @@ export const CoursePage = ({
             />
           </div>
         )}
-        {navLinks.length >= SECTION_NAV_MIN && <SectionNav links={navLinks} />}
-        {sectionList.length > 0 && (
-          <div class="sections">
-            {cards.map(
-              ({ section: s, restriction, locked, listed, shown, hiddenCount, shownTracked, sectionDone, complete, when, closed, own }) => {
-                const note = availability.notes.get(`section:${s.id}`)
-                const empty = !manage && !locked && shown.length === 0
-                const emptyView = manage && shown.length === 0
-                return (
-                  <details
-                    class={cx(
-                      'section-card',
-                      !!s.hidden && 'is-hidden edit-only',
-                      empty && 'is-empty',
-                      emptyView && 'is-empty-view',
-                      when && `is-${when}`,
-                      complete && 'is-complete',
-                    )}
-                    id={`section-${s.id}`}
-                    data-item-drop={manage ? s.id : undefined}
-                    data-default-closed={closed || undefined}
-                    open={!closed}
-                  >
-                    <summary class="section-head">
-                      <span class="section-num">{numberOf(s, own)}</span>
-                      <span class="section-title-wrap">
-                        <h2 class="section-title">{s.title}</h2>
-                        {!empty && !locked && (
-                          <span class="muted small">
-                            {emptyView && <span class="view-only">{hiddenCount > 0 ? `非表示 ${hiddenCount}` : 'アイテムなし'}</span>}
-                            <span class={emptyView ? 'edit-only' : undefined}>{`${shown.length} アイテム`}</span>
-                            {isStudent && shownTracked.length > 0 && (
-                              <>
-                                {' · '}
-                                <span data-section-done>{sectionDone}</span>
-                                {` / ${shownTracked.length} 完了`}
-                              </>
+        <div class="sections-layout">
+          {navLinks.length >= SECTION_NAV_MIN && <SectionNav links={navLinks} />}
+          <div class="sections-main">
+            {sectionList.length > 0 && (
+              <div class="sections">
+                {cards.map(
+                  ({
+                    section: s,
+                    restriction,
+                    locked,
+                    listed,
+                    shown,
+                    hiddenCount,
+                    shownTracked,
+                    sectionDone,
+                    complete,
+                    when,
+                    closed,
+                    own,
+                  }) => {
+                    const note = availability.notes.get(`section:${s.id}`)
+                    const empty = !manage && !locked && shown.length === 0
+                    const emptyView = manage && shown.length === 0
+                    return (
+                      <details
+                        class={cx(
+                          'section-card',
+                          !!s.hidden && 'is-hidden edit-only',
+                          empty && 'is-empty',
+                          emptyView && 'is-empty-view',
+                          when && `is-${when}`,
+                          complete && 'is-complete',
+                        )}
+                        id={`section-${s.id}`}
+                        data-item-drop={manage ? s.id : undefined}
+                        data-default-closed={closed || undefined}
+                        open={!closed}
+                      >
+                        <summary class="section-head">
+                          <span class="section-num">{numberOf(s, own)}</span>
+                          <span class="section-title-wrap">
+                            <h2 class="section-title">{s.title}</h2>
+                            {!empty && !locked && (
+                              <span class="muted small">
+                                {emptyView && <span class="view-only">{hiddenCount > 0 ? `非表示 ${hiddenCount}` : 'アイテムなし'}</span>}
+                                <span class={emptyView ? 'edit-only' : undefined}>{`${shown.length} アイテム`}</span>
+                                {isStudent && shownTracked.length > 0 && (
+                                  <>
+                                    {' · '}
+                                    <span data-section-done>{sectionDone}</span>
+                                    {` / ${shownTracked.length} 完了`}
+                                  </>
+                                )}
+                                {hiddenCount > 0 && <span class="edit-only">{` · 非表示 ${hiddenCount}`}</span>}
+                              </span>
                             )}
-                            {hiddenCount > 0 && <span class="edit-only">{` · 非表示 ${hiddenCount}`}</span>}
                           </span>
+                          {when && <LessonBadge when={when} />}
+                          {empty && <Chip>準備中</Chip>}
+                          {s.hidden ? <HiddenChip /> : null}
+                          {locked && <Chip icon="lock">まだ開けません</Chip>}
+                          {isStudent && shownTracked.length > 0 && <Stamp class="section-complete">できた！</Stamp>}
+                          <Icon name="chevronDown" class="section-caret" />
+                        </summary>
+                        {manage && <SectionEditBar courseId={id} section={s} />}
+                        {s.summary && <p class="section-summary">{s.summary}</p>}
+                        {restriction && locked && <RestrictionNote text={restriction.text} />}
+                        {note && <RestrictionNote text={note} />}
+                        {listed.length > 0 && (
+                          <ul class="items">
+                            {listed.map((e) =>
+                              e.kind === 'item' ? (
+                                <ItemRows list={[e.item]} ctx={ctx} />
+                              ) : (
+                                <SubsectionRow section={e.section} list={e.items} ctx={ctx} />
+                              ),
+                            )}
+                          </ul>
                         )}
-                      </span>
-                      {when && <LessonBadge when={when} />}
-                      {empty && <Chip>準備中</Chip>}
-                      {s.hidden ? <HiddenChip /> : null}
-                      {locked && <Chip icon="lock">まだ開けません</Chip>}
-                      {isStudent && shownTracked.length > 0 && (
-                        <Chip tone="success" icon="check" class="section-complete">
-                          完了
-                        </Chip>
-                      )}
-                      <Icon name="chevronDown" class="section-caret" />
-                    </summary>
-                    {manage && <SectionEditBar courseId={id} section={s} />}
-                    {s.summary && <p class="section-summary">{s.summary}</p>}
-                    {restriction && locked && <RestrictionNote text={restriction.text} />}
-                    {note && <RestrictionNote text={note} />}
-                    {listed.length > 0 && (
-                      <ul class="items">
-                        {listed.map((e) =>
-                          e.kind === 'item' ? (
-                            <ItemRows list={[e.item]} ctx={ctx} />
-                          ) : (
-                            <SubsectionRow section={e.section} list={e.items} ctx={ctx} />
-                          ),
+                        {manage && (
+                          <div class="section-adds edit-only">
+                            <AddItemButton sectionId={s.id} />
+                            <button type="button" class="add-item" popovertarget={ADD_SECTION_MODAL} data-add-section-parent={s.id}>
+                              <Icon name="folder" size={16} /> サブセクションを追加
+                            </button>
+                          </div>
                         )}
-                      </ul>
-                    )}
-                    {manage && (
-                      <div class="section-adds edit-only">
-                        <AddItemButton sectionId={s.id} />
-                        <button type="button" class="add-item" popovertarget={ADD_SECTION_MODAL} data-add-section-parent={s.id}>
-                          <Icon name="folder" size={16} /> サブセクションを追加
-                        </button>
-                      </div>
-                    )}
-                  </details>
-                )
-              },
+                      </details>
+                    )
+                  },
+                )}
+              </div>
             )}
+            {manage && sectionList.length > 0 && <AddSectionButton modal={ADD_SECTION_MODAL} />}
           </div>
-        )}
-        {manage && sectionList.length > 0 && <AddSectionButton modal={ADD_SECTION_MODAL} />}
+        </div>
 
         {manage && <AddSectionModal courseId={id} sections={sectionList} />}
         {manage && sectionList.length > 0 && (

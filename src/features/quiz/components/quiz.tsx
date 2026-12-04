@@ -37,7 +37,7 @@ import { Icon, type IconName } from '../../../components/icons'
 import { Mascot } from '../../../components/mascot'
 import { QUIZ_ANIMALS, QuizAnimal } from './quiz-animal'
 import { useStyle } from '../../../components/style'
-import { Alert, Chip, EmptyState, formatDateTime } from '../../../components/ui'
+import { Alert, Chip, EmptyState, formatDateTime, Stamp } from '../../../components/ui'
 
 const KIND_ICONS: Record<QuizKind, IconName> = {
   choice: 'listBullet',
@@ -892,7 +892,7 @@ function TakeBody({ q }: { q: QuizTakeQuestion }) {
 }
 
 const STATUS_LABELS: Record<QuizLook, Record<QuizReviewStatus, string>> = {
-  plain: { right: '正解', wrong: '不正解', pending: '採点待ち', none: '未採点' },
+  plain: { right: '正解', wrong: 'おしい', pending: '採点待ち', none: '未採点' },
   game: { right: 'せいかい！', wrong: 'おしい…', pending: '先生が採点中', none: '未採点' },
 }
 
@@ -1291,9 +1291,13 @@ const Result = ({ quiz, mine, latest }: { quiz: QuizView; mine: NonNullable<Quiz
         <div class="quiz-score-text">
           <p class="quiz-score-value">
             <strong>{score.correct}</strong> / {score.total} 問正解
-            <Chip tone={passed ? 'success' : waiting ? 'accent' : 'default'} icon={passed ? 'check' : waiting ? 'clock' : undefined}>
-              {passed ? '合格' : waiting ? '採点待ち' : '不合格'}
-            </Chip>
+            {passed ? (
+              <Stamp>合格</Stamp>
+            ) : (
+              <Chip tone={waiting ? 'accent' : 'default'} icon={waiting ? 'clock' : undefined}>
+                {waiting ? '採点待ち' : '不合格'}
+              </Chip>
+            )}
           </p>
           <p class="muted small">
             {formatDateTime(latest.createdAt)} · {mine.count} 回目

@@ -2,6 +2,7 @@ import type { Child, JSX } from 'hono/jsx'
 import { Button, IconButton } from './button'
 import { cx } from './cx'
 import { Icon, type IconName } from './icons'
+import { motionAttrs, type MotionProps } from './motion'
 import { useStyle } from './style'
 
 // <dialog> を使わないのは、外側のクリックで閉じる処理や開くための showModal() を client.ts に書かずに済ませるため
@@ -9,6 +10,8 @@ export const Modal = ({
   id,
   heading,
   description,
+  motion,
+  speed,
   class: cls,
   children,
 }: {
@@ -17,10 +20,10 @@ export const Modal = ({
   description?: Child
   class?: string
   children: Child
-}) => {
+} & MotionProps) => {
   useStyle('/src/components/overlay.css')
   return (
-    <div id={id} popover="auto" class={cx('modal', cls)} role="dialog" aria-labelledby={`${id}-title`}>
+    <div id={id} popover="auto" class={cx('modal', cls)} role="dialog" aria-labelledby={`${id}-title`} {...motionAttrs({ motion, speed })}>
       <div class="modal-head">
         <div>
           <h2 id={`${id}-title`}>{heading}</h2>
@@ -35,6 +38,8 @@ export const Modal = ({
 
 export const Popover = ({
   trigger,
+  motion,
+  speed,
   class: cls,
   panelClass,
   children,
@@ -44,10 +49,11 @@ export const Popover = ({
   class?: string
   panelClass?: string
   children: Child
-} & JSX.IntrinsicElements['details']) => {
+} & MotionProps &
+  JSX.IntrinsicElements['details']) => {
   useStyle('/src/components/overlay.css')
   return (
-    <details class={cx('popover', cls)} {...rest}>
+    <details class={cx('popover', cls)} {...motionAttrs({ motion, speed })} {...rest}>
       {trigger}
       <div class={cx('popover-panel', panelClass)}>{children}</div>
     </details>

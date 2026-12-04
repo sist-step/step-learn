@@ -39,7 +39,6 @@ const STYLESHEETS = [
   '/src/features/groups/groups.css',
   '/src/features/content/content.css',
   '/src/features/account/account.css',
-  '/src/features/theme/components/theme.css',
   '/src/features/mcp/mcp.css',
   '/src/features/admin/admin.css',
   '/src/features/screen/screen.css',

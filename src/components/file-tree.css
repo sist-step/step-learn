@@ -7,7 +7,7 @@
 .file-tree-entry { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: inherit; color: inherit; text-decoration: none; }
 .file-tree-entry > .icon { flex: none; color: var(--muted); }
 .file-tree-folder > .file-tree-row .file-tree-entry > .icon,
-.file-tree-folder > details > .file-tree-row .file-tree-entry > .icon { color: color-mix(in srgb, var(--kind) 80%, var(--text)); }
+.file-tree-folder > details > .file-tree-row .file-tree-entry > .icon { color: var(--warning-text); }
 .file-tree-name { flex: 1; min-width: 0; font-family: var(--mono); }
 a.file-tree-entry > .file-tree-name { color: var(--primary-text); }
 .file-tree-folder .file-tree-row .file-tree-name { font-weight: 600; }

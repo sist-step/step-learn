@@ -20,8 +20,8 @@ textarea.qz-code { white-space: pre; overflow-x: auto; tab-size: 4; }
 .qz-item > :is(.input, textarea) { flex: 1; min-width: 0; }
 .qz-item > textarea.qz-code { min-height: var(--control-h); resize: vertical; }
 .qz-item > .icon-btn { flex: none; }
-.qz-item-check { flex: none; width: 18px; height: 18px; margin: calc((var(--control-h) - 18px) / 2) 4px 0; accent-color: var(--success-strong); cursor: pointer; }
-.qz-item:has(.qz-item-check:checked) > .input { border-color: var(--success); background: var(--success-soft); }
+.qz-item-check { flex: none; width: 18px; height: 18px; margin: calc((var(--control-h) - 18px) / 2) 4px 0; accent-color: var(--pen); cursor: pointer; }
+.qz-item:has(.qz-item-check:checked) > .input { border-color: var(--pen); background: var(--pen-soft); }
 .qz-item-foot { margin-top: 10px; }
 .qz-segments { display: flex; flex-wrap: wrap; gap: 16px 28px; }
 .qz-segment .segmented { margin-top: 2px; }
@@ -70,10 +70,9 @@ textarea.qz-code { white-space: pre; overflow-x: auto; tab-size: 4; }
   flex-direction: column;
   gap: 14px;
   padding: clamp(16px, 2.4vw, 28px);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-lg);
-  /* ほかのカードと同じ --glass にしないのは、問題とコードを読む面では背景の色が透けると文字が読みにくくなるため */
-  background: var(--glass-read);
+  background: var(--surface);
   box-shadow: var(--shadow-rest);
   scroll-margin-top: calc(var(--topbar-h) + 16px);
 }
@@ -81,8 +80,9 @@ textarea.qz-code { white-space: pre; overflow-x: auto; tab-size: 4; }
 .quiz-q-head { display: flex; align-items: center; gap: 10px; }
 .quiz-q-num { font-weight: 650; font-variant-numeric: tabular-nums; }
 .quiz-mark { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 2px 10px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); font-size: var(--fs-xs); font-weight: 600; }
-.quiz-q.is-right .quiz-mark { background: var(--success-soft); color: var(--success-text); }
-.quiz-q.is-wrong .quiz-mark { background: var(--danger-soft); color: var(--danger-text); }
+/* 不正解を赤で示さないのは、赤ペンを「できた」の印だけに使い、間違いを責める色にしないため */
+.quiz-q.is-right .quiz-mark { background: var(--pen-soft); color: var(--pen-text); }
+.quiz-q.is-wrong .quiz-mark { background: var(--surface-3); color: var(--text-2); }
 .quiz-q.is-pending .quiz-mark { background: var(--primary-soft); color: var(--primary-text); }
 .quiz-note { margin: 0; }
 .quiz-prompt { margin: 0; font-size: var(--fs-md); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -113,8 +113,8 @@ select.quiz-blank-input { padding-right: 4px; cursor: pointer; }
 .quiz-table .quiz-blank-input { min-width: 96px; }
 .quiz-blank-value { display: inline-flex; flex-direction: column; padding: 0 6px; border-radius: var(--radius-sm); background: var(--surface-3); }
 .quiz-blank-value code { font: inherit; }
-.quiz-blank-value.is-right { background: var(--success-soft); }
-.quiz-blank-value.is-wrong { background: var(--danger-soft); }
+.quiz-blank-value.is-right { background: var(--pen-soft); }
+.quiz-blank-value.is-wrong { background: var(--surface-3); }
 .quiz-blank-code .quiz-cell-answer { line-height: 1.3; }
 
 /* 組み合わせ */
@@ -123,14 +123,14 @@ select.quiz-blank-input { padding-right: 4px; cursor: pointer; }
 .quiz-match-left { padding: 8px 14px; border: 1px solid var(--card-border); border-radius: var(--radius-field); background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .quiz-match-arrow { color: var(--muted); }
 .quiz-match-value { display: flex; flex-direction: column; padding: 8px 14px; border: 1px solid var(--card-border); border-radius: var(--radius-field); background: var(--surface); overflow-wrap: anywhere; }
-.quiz-match-row.is-right .quiz-match-value { border-color: var(--success); background: var(--success-soft); }
-.quiz-match-row.is-wrong .quiz-match-value { border-color: var(--danger); background: var(--danger-soft); }
+.quiz-match-row.is-right .quiz-match-value { border-color: var(--pen); background: var(--pen-soft); }
+.quiz-match-row.is-wrong .quiz-match-value { border-color: var(--border-strong); background: var(--surface-3); }
 
 /* 記述 */
 .quiz-essay-answer { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border: 1px solid var(--card-border); border-radius: var(--radius-field); background: var(--surface-2); }
 .quiz-essay-answer p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.quiz-essay-answer.is-right, .quiz-essay-answer.is-answer { border-color: var(--success); background: var(--success-soft); }
-.quiz-essay-answer.is-wrong { border-color: var(--danger); background: var(--danger-soft); }
+.quiz-essay-answer.is-right, .quiz-essay-answer.is-answer { border-color: var(--pen); background: var(--pen-soft); }
+.quiz-essay-answer.is-wrong { border-color: var(--border-strong); background: var(--surface-3); }
 .quiz-grade { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius-field); }
 .quiz-grade > span { flex: 1 1 200px; }
 
@@ -141,27 +141,30 @@ select.quiz-blank-input { padding-right: 4px; cursor: pointer; }
   gap: 12px;
   min-height: var(--tap);
   padding: 8px 14px;
-  border: 1px solid var(--field-border);
+  border: var(--bw) solid var(--field-border);
   border-radius: var(--radius-field);
-  background: var(--surface);
+  background: var(--surface-raised);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  transition: border-color 0.15s, background 0.15s;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease), scale var(--dur-press) var(--ease-press);
 }
+label.quiz-choice:active { scale: 0.99; }
 label.quiz-choice { cursor: pointer; }
-.quiz-choice > input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--c-ink); }
-.quiz-choice:has(input:checked) { border-color: var(--c-ink); background: var(--c-soft); }
+.quiz-choice > input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--text); }
+.quiz-choice:has(input:checked) { border-color: var(--text); background: var(--primary-soft); box-shadow: inset 0 0 0 1px var(--text); }
 .quiz-choice:has(input:focus-visible) { box-shadow: var(--ring); }
-.quiz-choice-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--field-border); }
-.quiz-choice.is-right, .quiz-choice.is-answer { border-color: var(--success); background: var(--success-soft); }
-.quiz-choice.is-wrong { border-color: var(--danger); background: var(--danger-soft); }
-.quiz-choice.is-picked { border-color: var(--c-ink); background: var(--c-soft); }
-.quiz-choice.is-picked .quiz-choice-dot { background: var(--c-ink); box-shadow: none; }
-.quiz-choice.is-right .quiz-choice-dot, .quiz-choice.is-answer .quiz-choice-dot { background: var(--success); box-shadow: none; }
-.quiz-choice.is-wrong .quiz-choice-dot { background: var(--danger); box-shadow: none; }
+.quiz-choice-dot { position: relative; flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--field-border); }
+.quiz-choice.is-right, .quiz-choice.is-answer { border-color: var(--pen); background: var(--pen-soft); box-shadow: inset 0 0 0 1px var(--pen); }
+.quiz-choice.is-wrong { border-color: var(--border-strong); background: var(--surface-3); }
+.quiz-choice.is-picked { border-color: var(--text); background: var(--primary-soft); }
+.quiz-choice.is-picked .quiz-choice-dot { background: var(--text); box-shadow: none; }
+.quiz-choice.is-right .quiz-choice-dot, .quiz-choice.is-answer .quiz-choice-dot { background: var(--pen); box-shadow: none; }
+/* 正解の印を塗りの点だけにしないのは、赤ペンで囲んだ「まる」として見せるため。色を var で付けられるように、線は背景画像ではなくマスクにしている */
+.quiz-choice.is-right .quiz-choice-dot::after, .quiz-choice.is-answer .quiz-choice-dot::after { content: ''; position: absolute; inset: -9px; background: var(--pen); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M12.6 3.4 C18.9 2.3 24.6 7.2 24.8 13.6 C25 20.3 19.9 25.1 13.6 25 C7.2 24.9 2.9 19.9 3.2 13.8 C3.5 7.6 8.6 2.9 15.9 4.3' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.quiz-choice.is-wrong .quiz-choice-dot { background: var(--muted); box-shadow: none; }
 .quiz-line-mark { flex: none; margin-left: auto; padding-left: 12px; font-family: var(--font); font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); white-space: nowrap; }
-.is-right > .quiz-line-mark, .is-answer > .quiz-line-mark, .is-right > span > .quiz-line-mark, .is-answer > span > .quiz-line-mark { color: var(--success-text); }
-.is-wrong > .quiz-line-mark, .is-wrong > span > .quiz-line-mark { color: var(--danger-text); }
+.is-right > .quiz-line-mark, .is-answer > .quiz-line-mark, .is-right > span > .quiz-line-mark, .is-answer > span > .quiz-line-mark { color: var(--pen-text); }
+.is-wrong > .quiz-line-mark, .is-wrong > span > .quiz-line-mark { color: var(--text-2); }
 
 .quiz-lines { margin: 0; padding: 6px 0; border: 1px solid var(--card-border); border-radius: var(--radius-field); background: var(--surface-2); list-style: none; overflow-x: auto; }
 .quiz-line { min-width: max-content; }
@@ -173,8 +176,8 @@ label.quiz-choice { cursor: pointer; }
 .quiz-line:has(input:checked) { background: var(--c-soft); box-shadow: inset 3px 0 0 var(--c-ink); }
 .quiz-line:has(input:checked) .quiz-line-no { color: var(--c-ink); font-weight: 600; }
 .quiz-line:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
-.quiz-line.is-right, .quiz-line.is-answer { background: var(--success-soft); box-shadow: inset 3px 0 0 var(--success); }
-.quiz-line.is-wrong { background: var(--danger-soft); box-shadow: inset 3px 0 0 var(--danger); }
+.quiz-line.is-right, .quiz-line.is-answer { background: var(--pen-soft); box-shadow: inset 3px 0 0 var(--pen); }
+.quiz-line.is-wrong { background: var(--surface-3); box-shadow: inset 3px 0 0 var(--border-strong); }
 .quiz-line.is-picked { background: var(--c-soft); box-shadow: inset 3px 0 0 var(--c-ink); }
 @media (hover: hover) {
   label.quiz-choice:hover { border-color: var(--border-strong); }
@@ -230,9 +233,9 @@ label.quiz-choice { cursor: pointer; }
   gap: 16px;
   margin-bottom: 20px;
   padding: 16px 20px;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-lg);
-  background: var(--glass-read);
+  background: var(--surface);
   box-shadow: var(--shadow-rest);
 }
 .quiz-score > .mascot { flex: none; }
@@ -240,7 +243,7 @@ label.quiz-choice { cursor: pointer; }
 .quiz-score-text p { margin: 0; }
 .quiz-score-value { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
 .quiz-score-value strong { font-size: var(--fs-display); font-weight: 650; line-height: 1; }
-.quiz-score.is-passed .quiz-score-value strong { color: var(--success-text); }
+.quiz-score.is-passed .quiz-score-value strong { color: var(--pen-text); }
 .quiz-score.is-pending .quiz-score-value strong { color: var(--primary-text); }
 .quiz-score > .btn { flex: none; }
 
@@ -248,8 +251,8 @@ label.quiz-choice { cursor: pointer; }
 .quiz-compare-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .quiz-compare-side p { margin: 0; }
 .quiz-compare-label { font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); }
-.quiz-compare-side.is-right .quiz-code, .quiz-compare-side.is-answer .quiz-code { border-color: var(--success); background: var(--success-soft); }
-.quiz-compare-side.is-wrong .quiz-code { border-color: var(--danger); background: var(--danger-soft); }
+.quiz-compare-side.is-right .quiz-code, .quiz-compare-side.is-answer .quiz-code { border-color: var(--pen); background: var(--pen-soft); }
+.quiz-compare-side.is-wrong .quiz-code { border-color: var(--border-strong); background: var(--surface-3); }
 
 /* 実行の順番 */
 .quiz-flow { display: flex; flex-direction: column; gap: 10px; }
@@ -273,8 +276,8 @@ label.quiz-choice { cursor: pointer; }
 .quiz-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin: 0; padding: 0; list-style: none; }
 .quiz-step { position: relative; background: var(--surface-3); color: var(--text); }
 .quiz-step + .quiz-step::before { content: '→'; position: absolute; right: 100%; width: 18px; color: var(--muted); font-weight: 400; text-align: center; }
-.quiz-compare-side.is-right .quiz-step, .quiz-compare-side.is-answer .quiz-step { background: var(--success-soft); color: var(--success-text); }
-.quiz-compare-side .quiz-step.is-wrong { background: var(--danger-soft); color: var(--danger-text); }
+.quiz-compare-side.is-right .quiz-step, .quiz-compare-side.is-answer .quiz-step { background: var(--pen-soft); color: var(--pen-text); }
+.quiz-compare-side .quiz-step.is-wrong { background: var(--surface-3); color: var(--text-2); }
 
 /* 表（穴埋め） */
 .quiz-table-wrap { overflow-x: auto; }
@@ -284,7 +287,7 @@ label.quiz-choice { cursor: pointer; }
 .quiz-table :is(th, td) { font-family: var(--mono); }
 /* 幅を % で絞らないのは、表が幅いっぱいに広がり、変数の列どうしが離れてしまうため */
 .quiz-table tbody th { padding-right: 12px; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.quiz-cell-answer { display: block; color: var(--danger-text); font: 600 var(--fs-xs) var(--mono); }
+.quiz-cell-answer { display: block; color: var(--pen-text); font: 600 var(--fs-xs) var(--mono); }
 
 .quiz-explanation { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border-radius: var(--radius-field); background: var(--surface-2); }
 .quiz-explanation p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -295,7 +298,7 @@ label.quiz-choice { cursor: pointer; }
 .quiz-stat-prompt { display: flex; flex-direction: column; min-width: 0; line-height: 1.4; }
 .quiz-rate { display: inline-flex; align-items: center; gap: 10px; }
 .quiz-rate-bar { width: 96px; height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
-.quiz-rate-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--progress-fill); }
+.quiz-rate-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--text-2); }
 .quiz-pending-chip { margin-left: 8px; }
 
 @media (max-width: 640px) {

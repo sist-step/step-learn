@@ -91,15 +91,15 @@ export const CourseHeader = ({
   const { course, canManage } = access
   const base = coursePath(course)
   const hero = courseImageUrl(course.id, 'hero', course.heroImage)
-  const compact = tab === 'participants' || tab === 'settings'
   return (
     <>
       <a href="/courses" class="back-link">
         <Icon name="chevronLeft" size={16} />
         コース一覧
       </a>
-      {!compact && (hero ? <img class="course-hero-cover" src={hero} alt="" /> : <div class={`course-hero-cover tone-${course.color}`} />)}
-      <section class={cx('course-hero', `tone-${course.color}`, compact && 'is-compact')}>
+      {/* 参加者や設定のタブで見出しを小さくしないのは、タブを切り替えるたびにタブの高さが変わって、画面が動くため */}
+      {hero ? <img class="course-hero-cover" src={hero} alt="" /> : <div class={`course-hero-cover tone-${course.color}`} />}
+      <section class={cx('course-hero', `tone-${course.color}`, !canManage && 'is-learner')}>
         <CourseIcon course={course} text={courseInitials(course)} class="course-hero-mono" />
         <div class="course-hero-body">
           <h1>{course.title}</h1>

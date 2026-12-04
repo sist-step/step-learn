@@ -175,14 +175,14 @@
   gap: 8px;
   margin-bottom: 28px;
   padding: 28px 20px 24px;
-  border: 2px solid var(--glass-border);
+  border: 2px solid var(--card-border);
   border-radius: calc(var(--radius-lg) + 6px);
-  background: var(--glass-read);
+  background: var(--surface);
   box-shadow: var(--shadow-rest);
   text-align: center;
   overflow: hidden;
 }
-.qg-result.is-clear { border-color: color-mix(in srgb, var(--qg-gold) 55%, transparent); background: linear-gradient(color-mix(in srgb, var(--qg-gold) 14%, transparent), transparent 62%), var(--glass-read); }
+.qg-result.is-clear { border-color: color-mix(in srgb, var(--qg-gold) 55%, transparent); background: linear-gradient(color-mix(in srgb, var(--qg-gold) 14%, transparent), transparent 62%), var(--surface); }
 .qg-result p { margin: 0; }
 .qg-crowd { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
 .qg-result.is-clear .qg-crowd > .qa { animation: qg-hop 0.7s var(--ease) 3; }

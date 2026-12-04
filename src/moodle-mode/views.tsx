@@ -29,7 +29,7 @@ import { PdfBar, PdfStage } from '../components/pdf'
 import { ImageViewer, VideoPlayer } from '../components/media'
 import { RestrictionNote } from '../components/restriction'
 import { Styles, useStyle } from '../components/style'
-import { Alert, Breadcrumbs, Chip, EmptyState, TabPanel } from '../components/ui'
+import { Alert, Breadcrumbs, Chip, EmptyState, Hanamaru, Stamp, TabPanel } from '../components/ui'
 import type { CourseAccess } from '../lib/courses'
 import type { FieldErrors } from '../lib/forms'
 import { isHtmlFile, previewKind } from '../lib/preview'
@@ -176,7 +176,7 @@ const CompleteCheck = ({ item, base, manage }: { item: MItem; base: string; mana
         title={item.done ? '完了済み' : '完了にする'}
         disabled={item.locked}
       >
-        <Icon name="check" size={14} />
+        <Hanamaru />
       </button>
     </form>
   ) : (
@@ -188,7 +188,7 @@ const CompleteCheck = ({ item, base, manage }: { item: MItem; base: string; mana
       data-complete-check={item.id}
       data-done={item.done ? 'true' : 'false'}
     >
-      <Icon name="check" size={14} />
+      <Hanamaru />
     </span>
   )
 
@@ -631,11 +631,7 @@ const SectionCard = ({
         {current && <Chip tone="accent">現在のセクション</Chip>}
         {empty && <Chip>準備中</Chip>}
         {s.hidden && <HiddenChip />}
-        {isStudent && tracked.length > 0 && done === tracked.length && (
-          <Chip tone="success" icon="check">
-            完了
-          </Chip>
-        )}
+        {isStudent && tracked.length > 0 && done === tracked.length && <Stamp>できた！</Stamp>}
         {!fixed && <Icon name="chevronDown" class="section-caret" />}
         {closable && <IconButton icon="x" label="閉じる" class="section-close" data-tile-close />}
       </summary>

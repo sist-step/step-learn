@@ -22,7 +22,8 @@
 }
 
 /* ===== 設定の目次 */
-.settings-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; align-items: start; }
+/* 列の幅を教材のタブ（.sections-layout）と別に決めないのは、タブを切り替えたときに右の列の左端が動くため */
+.settings-layout { display: grid; grid-template-columns: var(--course-side-w) minmax(0, 1fr); gap: var(--course-side-gap); align-items: start; }
 .settings-toc { position: sticky; top: calc(var(--topbar-h) + 24px); display: flex; flex-direction: column; gap: 2px; }
 .settings-toc-title { padding: 6px 10px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .settings-toc a {
@@ -38,10 +39,10 @@
   transition: background 0.15s, color 0.15s, box-shadow 0.15s;
 }
 .settings-toc a.is-danger { color: var(--danger-text); }
-.settings-toc a.active { background: var(--c-soft); color: var(--c-ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--glass-border), var(--shadow-sm); }
+.settings-toc a.active { background: var(--mark); color: var(--text); font-weight: 650; }
 @media (hover: hover) {
-  .settings-toc a:hover { background: var(--glass-hover); color: var(--text); text-decoration: none; }
-  .settings-toc a.active:hover { background: var(--c-soft); color: var(--c-ink); }
+  .settings-toc a:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
+  .settings-toc a.active:hover { background: var(--mark); color: var(--text); }
 }
 @media (prefers-reduced-motion: no-preference) {
   html:has(.settings-toc) { scroll-behavior: smooth; }
@@ -59,12 +60,11 @@
     padding: 8px 40px 8px 16px;
     overflow-x: auto;
     scrollbar-width: none;
-    background: var(--glass-chrome);
-    backdrop-filter: var(--glass-blur);
+    background: var(--bg);
     mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
   }
   .settings-toc-title { display: none; }
-  .settings-toc a { flex: none; min-height: var(--tap); padding: 0 14px; border-radius: 999px; background: var(--glass-hover); box-shadow: inset 0 0 0 1px var(--glass-border), var(--shadow-sm); }
+  .settings-toc a { flex: none; min-height: var(--tap); padding: 0 14px; border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--card-border), var(--shadow-sm); }
   .settings-toc a.active { box-shadow: none; }
   html:has(.settings-toc) { scroll-padding-top: calc(var(--topbar-h) + 72px); }
 }
@@ -89,28 +89,37 @@
 :root:not([data-edit-mode]) .edit-only,
 :root[data-edit-mode] .view-only { display: none; }
 
-/* ===== セクションの目次（スクロールするとヘッダーの下に張り付く。今いるセクションの強調は client.ts の data-toc） */
-/* 左右の空きに縦に置かないのは、空きをマスコットが歩く場所として空けておくため */
-.section-nav {
+/* ===== セクションの目次（教材の左の列に縦に並べる。教材が狭くなりすぎる幅ではヘッダーの下に張り付く帯にする。今いるセクションの強調は client.ts の data-toc） */
+/* 縦と帯を画面の幅（@media）で切り替えないのは、AI のパネルを開くと画面の幅は同じまま本文だけが狭くなるため。折り返したかどうかは目次の枠の幅（@container toc）に出る */
+/* 目次を左の空きへはみ出させないのは、見出しやタブと左端がそろわず、目次だけが浮いて見えるため */
+.sections-layout { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: var(--course-side-gap); }
+.sections-main { flex: 999 1 0; min-width: min(100%, 600px); }
+/* 枠で操作を受けないのは、帯のときに枠が教材の幅いっぱいに広がっていて、帯の右にある教材を押せなくなるため */
+.section-nav-slot {
   position: sticky;
-  top: calc(var(--topbar-h) + 8px);
+  top: calc(var(--topbar-h) + 12px);
   z-index: 9;
+  flex: 1 0 var(--course-side-w);
+  container: toc / inline-size;
+  pointer-events: none;
+}
+.section-nav {
+  position: relative;
   display: flex;
   gap: 2px;
   width: fit-content;
   max-width: 100%;
   margin: -8px 0 16px;
   padding: 4px;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--card-border);
   border-radius: 999px;
-  background: var(--glass-raised);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: var(--shadow-sm);
+  background: var(--surface-raised);
   overflow-x: auto;
   scrollbar-width: none;
+  pointer-events: auto;
 }
 .section-nav-link {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 4px;
   flex: none;
@@ -122,32 +131,80 @@
   font-size: var(--fs-sm);
   font-weight: 500;
   white-space: nowrap;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--dur), color var(--dur);
 }
-.section-nav-link > .icon { flex: none; margin-left: -2px; color: var(--success-text); }
-.section-nav-link:not(.is-complete) > :is(.icon, .section-nav-done) { display: none; }
-.section-nav-link.active { background: var(--c-soft); color: var(--c-ink); font-weight: 600; }
-.section-nav-link.is-today { background: var(--c-deep, var(--accent)); color: var(--c-on, var(--on-strong)); font-weight: 600; }
-.section-nav-link.is-today > .icon { color: inherit; }
-.section-nav-link.is-today.active { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--c-deep, var(--accent)); }
+.section-nav-num { display: flex; flex: none; margin-left: -2px; color: var(--pen-text); }
+.section-nav-link:not(.is-complete) :is(.section-nav-num, .section-nav-done),
+.section-nav-order, .section-nav-name, .section-nav-date { display: none; }
+.section-nav-link.active { background: var(--mark); color: var(--text); font-weight: 650; }
+.section-nav-link.is-today { background: var(--primary); color: var(--on-primary); font-weight: 650; box-shadow: var(--primary-edge); }
+.section-nav-link.is-today.active { box-shadow: 0 0 0 2px var(--surface-raised), 0 0 0 4px var(--text); }
+.section-nav-link.is-today .section-nav-num { color: inherit; }
 .section-nav-when { font-size: var(--fs-xs); opacity: 0.85; }
 .section-nav-link:focus-visible { outline-offset: -2px; }
-html:has(.section-nav) { scroll-padding-top: calc(var(--topbar-h) + 64px); }
+html:has(.section-nav) { scroll-padding-top: calc(var(--topbar-h) + 68px); }
+html[data-toc-side]:has(.section-nav) { scroll-padding-top: calc(var(--topbar-h) + 12px); }
 @media (hover: hover) {
-  .section-nav-link:hover { background: var(--glass-hover); color: var(--text); text-decoration: none; }
-  .section-nav-link.active:hover { background: var(--c-soft); color: var(--c-ink); }
-  .section-nav-link.is-today:hover { background: var(--c-deep, var(--accent)); color: var(--c-on, var(--on-strong)); }
+  .section-nav-link:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); text-decoration: none; }
+  .section-nav-link.active:hover { background: var(--mark); color: var(--text); }
+  .section-nav-link.is-today:hover { background: var(--primary-hover); color: var(--on-primary); }
 }
 @media (max-width: 640px), (pointer: coarse) {
   .section-nav-link { height: var(--tap); padding: 0 14px; }
-  html:has(.section-nav) { scroll-padding-top: calc(var(--topbar-h) + 76px); }
+  html:has(.section-nav) { scroll-padding-top: calc(var(--topbar-h) + 80px); }
+}
+/* 縦のときに今日の回の行を黄色で塗らないのは、今いる回の蛍光ペンと黄色の面が上下に並んで、どちらが今いる場所か分からなくなるため。丸と「今日」の印で示す */
+@container toc (max-width: 280px) {
+  .section-nav {
+    flex-direction: column;
+    width: auto;
+    max-height: calc(100dvh - var(--topbar-h) - 32px);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    overflow: hidden auto;
+  }
+  .section-nav-link { gap: 10px; max-width: none; height: auto; min-height: 38px; padding: 6px 10px 6px 8px; border-radius: 12px; line-height: 1.35; white-space: normal; }
+  .section-nav-short { display: none; }
+  .section-nav-link .section-nav-num, .section-nav-link:not(.is-complete) .section-nav-num {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    border-radius: 50%;
+    background: var(--surface-3);
+    color: var(--text-2);
+    font-size: var(--fs-xs);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .section-nav-order { display: flex; }
+  .section-nav-link:not(.is-complete) .section-nav-num > .icon, .section-nav-link.is-complete .section-nav-order { display: none; }
+  .section-nav-link.is-complete .section-nav-num { background: var(--pen-soft); color: var(--pen-text); }
+  .section-nav-link.active:not(.is-complete, .is-today) .section-nav-num { background: var(--surface-raised); color: var(--text); }
+  .section-nav-name { display: -webkit-box; flex: 1; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; word-break: auto-phrase; }
+  .section-nav-date { display: block; flex: none; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .section-nav-link.is-today, .section-nav-link.is-today:hover { background: none; color: var(--text); box-shadow: none; }
+  .section-nav-link.is-today.active, .section-nav-link.is-today.active:hover { background: var(--mark); box-shadow: none; }
+  .section-nav-link.is-today:not(.is-complete) .section-nav-num { background: var(--primary); color: var(--on-primary); box-shadow: var(--primary-edge); }
+  .section-nav-when { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--primary); color: var(--on-primary); box-shadow: var(--primary-edge); opacity: 1; }
+}
+@container toc (max-width: 280px) and (hover: hover) {
+  .section-nav-link.is-today:not(.active):hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+}
+@container toc (max-width: 280px) and (pointer: coarse) {
+  .section-nav-link { min-height: var(--tap); }
 }
 
 .sections { display: flex; flex-direction: column; gap: 12px; }
 .section-card {
   position: relative;
-  background: var(--glass);
-  border: 1px solid var(--glass-border);
+  background: var(--surface);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
   overflow: clip;
@@ -176,9 +233,9 @@ html:has(.section-nav) { scroll-padding-top: calc(var(--topbar-h) + 64px); }
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--c-soft);
-  color: var(--c-ink);
-  font-weight: 600;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-weight: 650;
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
@@ -192,9 +249,9 @@ html:has(.section-nav) { scroll-padding-top: calc(var(--topbar-h) + 64px); }
 .section-card > .row-actions { position: absolute; top: 17px; right: 52px; }
 :root[data-edit-mode] .section-card:has(> .row-actions) .section-caret { margin-left: 88px; }
 :root[data-edit-mode] .item-row:has(> .row-actions) .item-ext { display: none; }
-.section-card.is-hidden { border: 1px dashed var(--border-strong); background: var(--glass-faint); box-shadow: none; }
+.section-card.is-hidden { border: 1px dashed var(--border-strong); background: var(--surface-faint); box-shadow: none; }
 .section-card.is-hidden .section-title, .item-row.is-hidden .item-title { color: var(--muted); }
-.item-row.is-hidden .item-icon { color: var(--muted); }
+.item-row.is-hidden .item-icon { --kc: 0; }
 .item-link .chip { flex: none; }
 :is(.section-card.is-empty, :root:not([data-edit-mode]) .section-card.is-empty-view) { background: transparent; box-shadow: none; border: 1px dashed var(--border-strong); }
 :is(.section-card.is-empty, :root:not([data-edit-mode]) .section-card.is-empty-view) > .section-head { padding: 10px 12px; border-bottom: 0; cursor: default; }
@@ -240,22 +297,23 @@ html:has(.section-nav) { scroll-padding-top: calc(var(--topbar-h) + 64px); }
   position: relative;
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   padding: 0;
-  border: 1.5px solid var(--field-border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: transparent;
-  transition: all 0.2s var(--ease);
+  border: var(--bw) solid var(--field-border);
+  border-radius: 50%;
+  background: none;
+  color: var(--pen);
+  transition: border-color var(--dur) var(--ease), scale var(--dur-press) var(--ease-press);
 }
 .check::after { content: ''; position: absolute; inset: -12px; }
-.check[aria-pressed='true'], .check-auto[data-done='true'] { background: var(--success-strong); border-color: var(--success-strong); color: var(--on-strong); animation: pop 0.3s var(--ease); }
-.check-auto { flex: none; border-style: dashed; }
+.check:where(button):active { scale: 0.88; }
+.check[aria-pressed='true'], .check-auto[data-done='true'] { border-color: transparent; }
+/* 自分で押せない印を破線の丸にしないのは、細かい破線が並ぶと画面がちらついて見えるため。薄い線にして、押せる丸と区別する */
+.check-auto { flex: none; border-color: var(--border-strong); }
 @media (hover: hover) {
-  .check:hover { border-color: var(--success); color: color-mix(in srgb, var(--success) 50%, transparent); }
-  .check-auto:hover { border-color: var(--field-border); color: transparent; }
-  .check-auto[data-done='true']:hover { border-color: var(--success-strong); color: var(--on-strong); }
+  .check:where(button):hover { border-color: var(--pen); }
+  .check[aria-pressed='true']:hover { border-color: transparent; }
 }
 
 .add-item {
@@ -286,7 +344,7 @@ html:has(.section-nav) { scroll-padding-top: calc(var(--topbar-h) + 64px); }
 .add-item.add-section { justify-content: center; width: 100%; margin: 12px 0 0; padding: 12px; }
 
 /* サブセクション: セクションの中の行に、中のアイテムを入れ子で並べる */
-.kind-subsection { --kind: var(--c1, var(--accent)); }
+.kind-subsection { --kc: 0; }
 .item-subsection { margin: 2px 0 6px; }
 .subsection-head .item-title { font-weight: 650; }
 .subsection-head .item-link { cursor: default; }

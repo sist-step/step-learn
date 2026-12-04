@@ -6,7 +6,7 @@
   flex-wrap: wrap;
   margin-bottom: 24px;
 }
-.page-header h1 { font-size: var(--fs-3xl); font-weight: 650; letter-spacing: 0; }
+.page-header h1 { font-size: var(--fs-3xl); font-weight: 750; letter-spacing: 0; }
 .page-header p { margin-top: 4px; font-size: var(--fs-sm); }
 @media (max-width: 640px) {
   .page-header h1 { font-size: var(--fs-2xl); }
@@ -29,8 +29,8 @@
   padding: 0 10px;
   border-radius: 999px;
   font-size: var(--fs-xs);
-  font-weight: 600;
-  background: color-mix(in srgb, var(--text) 7%, transparent);
+  font-weight: 650;
+  background: var(--surface-3);
   color: var(--text-2);
   white-space: nowrap;
 }
@@ -57,9 +57,9 @@
   align-items: center;
   text-align: center;
   padding: 48px 24px;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-lg);
-  background: var(--glass);
+  background: var(--surface);
   box-shadow: var(--shadow-card);
 }
 .empty-page { border: 0; background: none; box-shadow: none; padding-top: 12vh; }
@@ -70,9 +70,8 @@
   height: 52px;
   margin-bottom: 14px;
   border-radius: 16px;
-  background: linear-gradient(135deg, var(--c-soft), color-mix(in srgb, var(--c-soft) 55%, transparent));
-  color: var(--c-ink);
-  box-shadow: inset 0 0 0 1px var(--glass-border), var(--shadow-sm);
+  background: var(--primary-soft);
+  color: var(--text);
 }
 .empty-page .empty-icon { width: 64px; height: 64px; border-radius: 20px; }
 .empty h3 { font-size: var(--fs-md); }
@@ -81,14 +80,24 @@
 .empty-action { margin-top: 20px; }
 
 .progress { display: flex; align-items: center; gap: 10px; width: 100%; }
-.progress-track { flex: 1; height: 8px; border-radius: 99px; background: var(--track); box-shadow: inset 0 0 0 1px var(--track-border); overflow: hidden; }
+/* 進んだ分を太い帯で塗らないのは、鉛筆で引いた線として見せて、線の先に鉛筆を置くため。線の上に余白を取るのは、鉛筆が上の行に重ならないようにするため */
+.progress-track { position: relative; flex: 1; height: 2px; margin: 16px 16px 6px 0; border-radius: 1px; background: var(--border); }
 .progress-bar {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--progress-fill);
-  transition: width 0.5s var(--ease);
+  position: relative;
+  top: -0.5px;
+  min-width: 2px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--text);
+  transition: width calc(500ms * var(--speed)) var(--ease);
 }
-.progress-label { font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+.progress-bar::after { content: ''; position: absolute; left: 100%; bottom: 1px; width: 24px; height: 24px; margin-left: -3px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cg transform='translate(2.2 23.8) rotate(-45)' stroke='%232b2622' stroke-width='1.3' stroke-linejoin='round'%3E%3Cpath d='M0 0 L7 -3.6 V3.6 Z' fill='%23f3d9ae'/%3E%3Cpath d='M7 -3.6 H23 V3.6 H7 Z' fill='%23ffd43b'/%3E%3Cpath d='M23 -3.6 H25.5 V3.6 H23 Z' fill='%23c9c4bb'/%3E%3Cpath d='M25.5 -3.6 H29 a2 2 0 0 1 2 2 V1.6 a2 2 0 0 1 -2 2 H25.5 Z' fill='%23f59a9a'/%3E%3Cpath d='M0 0 L2.7 -1.4 V1.4 Z' fill='%232b2622'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
+.progress-label { align-self: flex-end; font-size: var(--fs-xs); font-weight: 650; color: var(--text-2); min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+/* 表の中で鉛筆を出さないのは、行ごとに鉛筆が並ぶと数字を見比べる邪魔になるため */
+.table .progress-track { height: 8px; margin: 0; border-radius: 999px; background: var(--track); overflow: hidden; }
+.table .progress-bar { top: 0; height: 100%; background: var(--text-2); }
+.table .progress-bar::after { content: none; }
+.table .progress-label { align-self: center; }
 
 .ring-wrap { display: flex; align-items: center; gap: 10px; }
 .ring {
@@ -97,7 +106,7 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: conic-gradient(from 0deg, color-mix(in srgb, var(--success) 55%, var(--accent)), var(--success) calc(var(--p) * 1%), var(--track) 0);
+  background: conic-gradient(var(--text) calc(var(--p) * 1%), var(--track) 0);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
   mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
   transition: background 0.4s;
@@ -109,8 +118,8 @@
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-lg);
-  background: var(--glass);
-  border: 1px solid var(--glass-border);
+  background: var(--surface);
+  border: 1px solid var(--card-border);
   box-shadow: var(--shadow-card);
   overflow: hidden;
   color: var(--text);
@@ -123,9 +132,7 @@
   justify-content: flex-end;
   aspect-ratio: 5 / 2;
   padding: 12px;
-  background:
-    radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, var(--on-strong) 40%, transparent), transparent 55%),
-    linear-gradient(135deg, var(--c2), var(--c1) 55%, color-mix(in srgb, var(--c1) 78%, var(--on-accent)));
+  background: var(--c1);
 }
 .course-mono {
   display: grid;
@@ -188,12 +195,8 @@ a.person { color: var(--text); }
   display: flex;
   width: fit-content;
   max-width: 100%;
-  gap: 4px;
+  gap: 2px;
   margin: 20px 0 24px;
-  padding: 4px;
-  border-radius: 999px;
-  background: var(--glass);
-  box-shadow: inset 0 0 0 1px var(--glass-border), var(--shadow-card);
   overflow-x: auto;
   scrollbar-width: none;
   isolation: isolate;
@@ -205,38 +208,41 @@ a.person { color: var(--text); }
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 36px;
-  padding: 0 18px;
+  height: var(--control-h);
+  padding: 0 14px;
   border-radius: 999px;
   color: var(--muted);
-  font-weight: 600;
+  font-weight: 650;
   font-size: var(--fs-base);
   white-space: nowrap;
-  transition: color 0.15s;
+  transition: color var(--dur) var(--ease);
 }
-.tab.active { color: var(--c-ink); }
-/* 背景をタブ自身に塗らないのは、切り替え時に隣のタブの文字の下をくぐらせて滑らせるため */
+/* 枠を外側に出さないのは、横にスクロールできる .tabs が上下にはみ出した分を切り取るため */
+.tab:focus-visible { outline-offset: -3px; }
+.tab.active { color: var(--text); }
+/* 蛍光ペンの線をタブ自身に塗らないのは、切り替え時に隣のタブの文字の下をくぐらせて滑らせるため */
 .tab.active::before {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: 9px 5px;
   z-index: -1;
-  border-radius: inherit;
-  background: var(--c-soft);
-  box-shadow: inset 0 0 0 1px var(--glass-border), var(--shadow-sm);
+  border-radius: 2px 7px 3px 6px / 5px 3px 6px 2px;
+  background: var(--mark);
+  rotate: -0.8deg;
 }
-.tab.is-entering { animation: tab-text-in 0.25s var(--ease); }
-.tab.is-entering::before { animation: tab-slide 0.25s var(--ease); }
-.tab.is-leaving { animation: tab-text-out 0.25s var(--ease); }
+.tab.is-entering { animation: tab-text-in var(--dur-move) var(--ease); }
+.tab.is-entering::before { animation: tab-slide var(--dur-move) var(--ease-move); }
+.tab.is-leaving { animation: tab-text-out var(--dur-move) var(--ease); }
 @keyframes tab-slide { from { left: var(--tab-from-left); right: var(--tab-from-right); } }
 @keyframes tab-text-in { from { color: var(--muted); } }
-@keyframes tab-text-out { from { color: var(--c-ink); } }
+@keyframes tab-text-out { from { color: var(--text); } }
 @media (max-width: 640px) {
   .tabs { width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .tab { padding: 0 6px; }
 }
-@media (max-width: 640px), (pointer: coarse) {
-  .tab { height: var(--tap); }
-}
+
+/* ブラウザのスクロール位置の補正を止めるのは、切り替えた先が短いときは足した余白で高さを保っていて（client.ts の holdTabScroll）、補正と二重に動くため */
+.tab-panel { overflow-anchor: none; }
 
 /* 名前を常に付けないのは、タブの切り替え以外の遷移（別のコースへ移るなど）でも中身が動いてしまうため */
 :root[data-tab-slide] .tab-panel { view-transition-name: tab-panel; }
@@ -244,18 +250,56 @@ a.person { color: var(--text); }
 :root[data-tab-slide] .tabs { view-transition-name: tabs; }
 ::view-transition-old(tabs) { display: none; }
 ::view-transition-new(tabs) { animation: none; }
-:root[data-tab-slide='next'] { --tab-slide: 16px; }
-:root[data-tab-slide='prev'] { --tab-slide: -16px; }
 ::view-transition-group(tab-panel) { animation-duration: 0.25s; animation-timing-function: var(--ease); }
 ::view-transition-old(tab-panel) { animation: tab-panel-out 0.12s ease-out both; }
 ::view-transition-new(tab-panel) { animation: tab-panel-in 0.25s var(--ease) 0.08s both; }
-@keyframes tab-panel-out { to { opacity: 0; translate: calc(var(--tab-slide) * -1) 0; } }
-@keyframes tab-panel-in { from { opacity: 0; translate: var(--tab-slide) 0; } }
+/* 中身を横に滑らせないのは、滑る間だけ中身が見出しの右端より外へはみ出して、画面が横に動いたように見えるため。向きはタブのしるしの動きで伝える */
+@keyframes tab-panel-out { to { opacity: 0; } }
+@keyframes tab-panel-in { from { opacity: 0; } }
 
 @media (hover: hover) {
-  .course-card:hover { background: var(--glass-hover); box-shadow: var(--shadow); transform: translateY(-2px); text-decoration: none; }
+  .course-card:hover { border-color: var(--field-border); box-shadow: var(--shadow); transform: translateY(-2px); text-decoration: none; }
   a.person:hover { text-decoration: none; }
-  a.person:hover .strong { color: var(--primary-text); }
+  a.person:hover .strong { text-decoration: underline; text-underline-offset: 3px; }
   .crumbs a:hover { color: var(--text); }
   .tab:not(.active):hover { color: var(--text); text-decoration: none; }
 }
+
+/* ===== 赤ペンの印（Hanamaru・Stamp。完了したことにだけ使う） */
+/* 塗りつぶしたチェックにしないのは、先生が赤ペンで付ける花丸として見せるため。線の長さを 1 にそろえて（pathLength）、書き順どおりに描く */
+.hana {
+  grid-area: 1 / 1;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin: -5px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  rotate: -8deg;
+  pointer-events: none;
+}
+:is([aria-pressed='true'], [data-done='true']) > .hana { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset calc(600ms * var(--speed)) cubic-bezier(0.3, 0.1, 0.3, 1); }
+.stamp {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 8px;
+  border: 1.5px solid var(--pen);
+  border-radius: 8px;
+  color: var(--pen-text);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.75;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  rotate: -5deg;
+}
+/* 表示のたびに押し直さないのは、ページを開くたびに判が動くと、いま完了したものと見分けがつかないため（is-fresh は client.ts が完了した直後にだけ付ける） */
+.is-fresh .stamp { animation: stamp calc(360ms * var(--speed)) var(--ease-spring); }
+@keyframes stamp { from { opacity: 0; scale: 1.9; rotate: -16deg; } 35% { opacity: 1; } }
