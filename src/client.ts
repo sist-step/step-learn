@@ -291,7 +291,9 @@ function syncSectionDone(row: Element) {
   if (!complete) section.classList.remove('is-fresh')
   else if (!section.classList.contains('is-complete')) section.classList.add('is-fresh')
   section.classList.toggle('is-complete', complete)
-  document.querySelector(`.section-nav-link[href="#${section.id}"]`)?.classList.toggle('is-complete', complete)
+  $$(`.section-nav-link[href="#${section.id}"], [data-toc-tick="#${section.id}"]`).forEach((el) =>
+    el.classList.toggle('is-complete', complete),
+  )
 }
 
 function showProgress(data: CompleteResult) {
@@ -1240,7 +1242,7 @@ document.addEventListener('submit', async (e) => {
 // --- 目次（data-toc）で、いま表示している節のリンクを強調する
 function updateToc() {
   const toc = document.querySelector('[data-toc]')
-  // 飛んだ先の上の余白を CSS だけで切り替えないのは、目次が縦か帯かを目次の枠の幅（コンテナクエリ）で決めていて、余白（scroll-padding-top）を持つ html からは分からないため
+  // 目次が帯か横かを使う側（CSS の scroll-padding-top と client/mascot.ts の壁）がそれぞれ画面の幅から決めないのは、切り替えの条件を変えたときに片方だけ古いまま残るため
   document.documentElement.toggleAttribute('data-toc-side', !!toc && getComputedStyle(toc).flexDirection === 'column')
   if (!toc) return
   const links = $$<HTMLAnchorElement>('a[href^="#"]', toc)
@@ -1255,6 +1257,7 @@ function updateToc() {
     current = links.find((a) => a.hash === location.hash) ?? links.at(-1)!
   const changed = !current.classList.contains('active')
   links.forEach((a) => a.classList.toggle('active', a === current))
+  $$<HTMLElement>('[data-toc-tick]').forEach((tick) => tick.classList.toggle('active', tick.dataset.tocTick === current.hash))
   if (changed) revealTocLink(toc, current)
 }
 // scrollIntoView を使わないのは、目次だけでなくページも縦にスクロールしてしまうため
@@ -1283,6 +1286,31 @@ function revealTodayLink() {
     toc.scrollLeft = today.offsetLeft - (toc.clientWidth - today.offsetWidth) / 2
   if (toc.scrollTop === 0 && today.offsetTop + today.offsetHeight > toc.clientHeight)
     toc.scrollTop = today.offsetTop - (toc.clientHeight - today.offsetHeight) / 2
+}
+// 一覧を左へ寄せる幅を CSS だけで決めないのは、右の余白の幅が本文の最大幅と AI のパネルの開閉で決まり、目次の CSS からは分からないため
+const TOC_EDGE_GAP = 8
+const TOC_LIFT = 6
+const sectionNavFrame = new ResizeObserver(placeSectionNav)
+function placeSectionNav() {
+  const dock = document.querySelector<HTMLElement>('.section-nav-dock')
+  const nav = dock?.querySelector<HTMLElement>('.section-nav')
+  const frame = dock?.closest('main')?.parentElement
+  if (!dock || !nav || !frame || getComputedStyle(nav).position !== 'absolute') return
+  const box = dock.getBoundingClientRect()
+  const edge = frame.getBoundingClientRect().right - parseFloat(getComputedStyle(frame).paddingRight)
+  dock.style.setProperty('--toc-shift', `${Math.min(0, edge - box.right - TOC_EDGE_GAP - nav.offsetWidth)}px`)
+  // 一覧の上端をいつも目盛りの上端にそろえないのは、ページの先頭では目盛りが画面の中ほどにあり、一覧の下が画面の外や右下のボタンの裏に出るため
+  const ceiling = parseFloat(getComputedStyle(dock).top) - TOC_LIFT
+  const floor = ceiling + parseFloat(getComputedStyle(nav).maxHeight)
+  const top = Math.max(ceiling, Math.min(box.top - TOC_LIFT, floor - nav.offsetHeight))
+  dock.style.setProperty('--toc-top', `${top - box.top}px`)
+}
+addEventListener('scroll', placeSectionNav, { passive: true })
+// resize のイベントで測らないのは、AI のパネルを開閉したときは窓の大きさが変わらず、余白だけが変わるため
+function watchSectionNav() {
+  sectionNavFrame.disconnect()
+  const frame = document.querySelector('.section-nav-dock')?.closest('main')?.parentElement
+  if (frame) sectionNavFrame.observe(frame)
 }
 
 // --- Markdown エディター（components/markdown.tsx の MarkdownEditor）
@@ -2250,6 +2278,7 @@ function initContent() {
   applyCourseFilter()
   updateToc()
   revealTodayLink()
+  watchSectionNav()
   initMarkdownEditors()
   initCodeEditors()
   applyPdfMode()

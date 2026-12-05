@@ -125,8 +125,9 @@ const WALKER_GROUNDS = [
 ]
 // セクションの見出しだけは最初の 1 つに絞らないのは、スクロールした先でも見えている見出しに乗れるようにするため
 const WALKER_SHELVES = '.section-card > .section-head'
+// 目次が横（data-toc-side）のときに .section-nav を壁にしないのは、閉じた一覧が見えないまま教材の右に重なっていて、何もない見出しに立てなくなるため
 const WALKER_WALLS =
-  '.back-link, .course-hero-side > *, .course-tabs .tabs, .course-tabs-actions > *, .section-nav, .section-toggles > *, .section-head > :not(.section-title-wrap), .section-card > .row-actions'
+  '.back-link, .course-hero-side > *, .course-tabs .tabs, .course-tabs-actions > *, html:not([data-toc-side]) .section-nav, .section-toggles > *, .section-head > :not(.section-title-wrap), .section-card > .row-actions'
 // 要素の箱ではなく中の文字の範囲を壁にするのは、見出しの文字の箱が行の幅いっぱいに広がっていて、文字のない右側にも立てなくなるため
 const WALKER_TEXT_WALLS = '.section-title-wrap > *'
 const WALKER_GAP = 6
@@ -221,6 +222,7 @@ function measureLanes(w: Walker, main: HTMLElement, o: { x: number; y: number })
   const pad = getComputedStyle(main)
   const f = frame.getBoundingClientRect()
   const rail = document.querySelector('.rail')?.getBoundingClientRect()
+  const ticks = main.querySelector('.section-nav-ticks')?.getBoundingClientRect()
   const lane = (left: number, right: number): Box | undefined => {
     const width = right - left - WALKER_LANE_GAP * 2 - w.box.w
     if (width < 0) return undefined
@@ -228,7 +230,10 @@ function measureLanes(w: Walker, main: HTMLElement, o: { x: number; y: number })
   }
   return {
     left: lane(Math.max(f.left, rail?.right ?? 0), m.left + parseFloat(pad.paddingLeft)),
-    right: lane(m.right - parseFloat(pad.paddingRight), f.right - parseFloat(getComputedStyle(frame).paddingRight)),
+    right: lane(
+      Math.max(m.right - parseFloat(pad.paddingRight), ticks?.right ?? 0),
+      f.right - parseFloat(getComputedStyle(frame).paddingRight),
+    ),
   }
 }
 
