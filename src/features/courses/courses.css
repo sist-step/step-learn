@@ -22,8 +22,7 @@
 }
 
 /* ===== 設定の目次 */
-/* 列の幅を教材のタブ（.sections-layout）と別に決めないのは、タブを切り替えたときに右の列の左端が動くため */
-.settings-layout { display: grid; grid-template-columns: var(--course-side-w) minmax(0, 1fr); gap: var(--course-side-gap); align-items: start; }
+.settings-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 32px; align-items: start; }
 .settings-toc { position: sticky; top: calc(var(--topbar-h) + 24px); display: flex; flex-direction: column; gap: 2px; }
 .settings-toc-title { padding: 6px 10px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .settings-toc a {
@@ -89,20 +88,13 @@
 :root:not([data-edit-mode]) .edit-only,
 :root[data-edit-mode] .view-only { display: none; }
 
-/* ===== セクションの目次（教材の左の列に縦に並べる。教材が狭くなりすぎる幅ではヘッダーの下に張り付く帯にする。今いるセクションの強調は client.ts の data-toc） */
-/* 縦と帯を画面の幅（@media）で切り替えないのは、AI のパネルを開くと画面の幅は同じまま本文だけが狭くなるため。折り返したかどうかは目次の枠の幅（@container toc）に出る */
-/* 目次を左の空きへはみ出させないのは、見出しやタブと左端がそろわず、目次だけが浮いて見えるため */
-.sections-layout { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: var(--course-side-gap); }
-.sections-main { flex: 999 1 0; min-width: min(100%, 600px); }
+/* ===== セクションの目次（教材の右の余白に目盛りを並べ、ポインターを乗せるとその右に一覧を開く。ホバーのない端末と狭い画面ではヘッダーの下に張り付く帯にする。今いるセクションの強調は client.ts の data-toc） */
+/* 一覧を教材の横の列に出したままにしないのは、列のぶんだけ教材が片側に寄り、見出しやタブと中心がずれるため */
+/* 左の余白に置かないのは、画面が狭いと余白がレールとの間の 20px ほどしか残らず、目盛りを置けないため。右の余白は .content の padding でいつも 32px ある */
+.sections-layout { position: relative; }
 /* 枠で操作を受けないのは、帯のときに枠が教材の幅いっぱいに広がっていて、帯の右にある教材を押せなくなるため */
-.section-nav-slot {
-  position: sticky;
-  top: calc(var(--topbar-h) + 12px);
-  z-index: 9;
-  flex: 1 0 var(--course-side-w);
-  container: toc / inline-size;
-  pointer-events: none;
-}
+.section-nav-slot { position: sticky; top: calc(var(--topbar-h) + 12px); z-index: 9; pointer-events: none; }
+.section-nav-ticks { display: none; }
 .section-nav {
   position: relative;
   display: flex;
@@ -153,20 +145,60 @@ html[data-toc-side]:has(.section-nav) { scroll-padding-top: calc(var(--topbar-h)
   .section-nav-link { height: var(--tap); padding: 0 14px; }
   html:has(.section-nav) { scroll-padding-top: calc(var(--topbar-h) + 80px); }
 }
-/* 縦のときに今日の回の行を黄色で塗らないのは、今いる回の蛍光ペンと黄色の面が上下に並んで、どちらが今いる場所か分からなくなるため。丸と「今日」の印で示す */
-@container toc (max-width: 280px) {
-  .section-nav {
+/* ホバーのない端末で目盛りにしないのは、一覧を開く手段がなく、目盛りは小さすぎて指で押せないため */
+@media (min-width: 901px) and (hover: hover) {
+  /* 帯と同じ重なり順（9）にしないのは、右の余白を歩くマスコット（10）が、開いた一覧の上に重なるため */
+  .section-nav-slot { position: absolute; top: 0; bottom: 0; left: 100%; z-index: 12; width: 32px; }
+  .section-nav-dock { position: sticky; top: calc(var(--topbar-h) + 20px); pointer-events: auto; }
+  /* 目盛りの間隔を固定しないのは、回の数が多いコースで、目盛りの列が画面の下（前回・今回のボタン）まで届くため */
+  .section-nav-ticks {
+    display: flex;
     flex-direction: column;
-    width: auto;
-    max-height: calc(100dvh - var(--topbar-h) - 32px);
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    overflow: hidden auto;
+    max-height: calc(100dvh - var(--topbar-h) - 132px);
+    padding: 8px 0;
   }
-  .section-nav-link { gap: 10px; max-width: none; height: auto; min-height: 38px; padding: 6px 10px 6px 8px; border-radius: 12px; line-height: 1.35; white-space: normal; }
+  /* 目盛りを短い線にしないのは、完了の赤が線で並ぶと、エディターの端に出るエラーの印に見えるため */
+  .section-nav-tick { position: relative; flex: 0 1 13px; min-height: 5px; }
+  .section-nav-tick::before, .section-nav-tick::after { content: ''; position: absolute; top: 50%; left: 50%; border-radius: 50%; translate: -50% -50%; }
+  .section-nav-tick::before { z-index: 1; width: 6px; height: 6px; background: var(--border-strong); transition: background var(--dur); }
+  .section-nav-tick::after { width: 18px; height: 18px; background: var(--mark); scale: 0; transition: scale var(--dur-move) var(--ease-move); }
+  .section-nav-tick.is-complete::before { background: var(--pen); }
+  .section-nav-tick.is-today::before { width: 9px; height: 9px; background: var(--primary); box-shadow: var(--primary-edge); }
+  .section-nav-tick.active::after { scale: 1; }
+  .section-nav-tick.active:not(.is-complete, .is-today)::before { background: var(--text); }
+  /* 閉じているあいだ visibility で隠さないのは、キーボードでリンクに移れなくなり、開く手段がなくなるため */
+  /* 一覧をいつも目盛りのすぐ右に置かないのは、右の余白が一覧より狭い画面で、画面の外へはみ出すため。はみ出す分だけ左へ寄せる幅を client.ts が --toc-shift に、上へ寄せる幅を --toc-top に入れる */
+  /* --toc-shift の既定を 0 にしないのは、client.ts が測るまでのあいだ一覧が画面の外に出て、横スクロールが出るため */
+  .section-nav {
+    --toc-left: calc(32px + var(--toc-shift, -292px));
+    position: absolute;
+    top: var(--toc-top, 0px);
+    left: var(--toc-left);
+    z-index: 2;
+    flex-direction: column;
+    width: 288px;
+    max-width: none;
+    max-height: calc(100dvh - var(--topbar-h) - 120px);
+    margin: 0;
+    padding: 6px;
+    border-color: var(--overlay-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden auto;
+    opacity: 0;
+    scale: 0.96;
+    transform-origin: calc(16px - var(--toc-left)) calc(16px - var(--toc-top, 0px));
+    pointer-events: none;
+    transition: opacity var(--dur) 0.12s, scale var(--dur) var(--ease) 0.12s;
+  }
+  /* すぐに開かないのは、教材の右端の完了の丸へポインターを運ぶ途中で目盛りをかすめただけで、一覧が教材にかぶさるため */
+  .section-nav-dock:is(:hover, :focus-within) .section-nav {
+    opacity: 1;
+    scale: 1;
+    pointer-events: auto;
+    transition: opacity var(--dur) 0.1s, scale var(--dur-enter) var(--ease-enter) 0.1s;
+  }
+  .section-nav-link { gap: 10px; max-width: none; height: auto; min-height: 38px; padding: 6px 10px 6px 8px; border-radius: 14px; line-height: 1.35; white-space: normal; }
   .section-nav-short { display: none; }
   .section-nav-link .section-nav-num, .section-nav-link:not(.is-complete) .section-nav-num {
     display: grid;
@@ -188,16 +220,12 @@ html[data-toc-side]:has(.section-nav) { scroll-padding-top: calc(var(--topbar-h)
   .section-nav-link.active:not(.is-complete, .is-today) .section-nav-num { background: var(--surface-raised); color: var(--text); }
   .section-nav-name { display: -webkit-box; flex: 1; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; word-break: auto-phrase; }
   .section-nav-date { display: block; flex: none; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; font-variant-numeric: tabular-nums; }
+  /* 一覧で今日の回の行を黄色で塗らないのは、今いる回の蛍光ペンと黄色の面が上下に並んで、どちらが今いる場所か分からなくなるため。丸と「今日」の印で示す */
   .section-nav-link.is-today, .section-nav-link.is-today:hover { background: none; color: var(--text); box-shadow: none; }
+  .section-nav-link.is-today:not(.active):hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
   .section-nav-link.is-today.active, .section-nav-link.is-today.active:hover { background: var(--mark); box-shadow: none; }
   .section-nav-link.is-today:not(.is-complete) .section-nav-num { background: var(--primary); color: var(--on-primary); box-shadow: var(--primary-edge); }
   .section-nav-when { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--primary); color: var(--on-primary); box-shadow: var(--primary-edge); opacity: 1; }
-}
-@container toc (max-width: 280px) and (hover: hover) {
-  .section-nav-link.is-today:not(.active):hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
-}
-@container toc (max-width: 280px) and (pointer: coarse) {
-  .section-nav-link { min-height: var(--tap); }
 }
 
 .sections { display: flex; flex-direction: column; gap: 12px; }
