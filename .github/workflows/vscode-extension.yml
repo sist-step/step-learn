@@ -1,0 +1,36 @@
+name: VS Code extension
+
+# CI に入れないのは、拡張機能に触れない PR でも毎回回すと、非公開リポジトリの Actions の無料枠を使い切るため
+on:
+  pull_request:
+    paths:
+      - vscode-extension/**
+      - .nvmrc
+      - .github/workflows/vscode-extension.yml
+
+concurrency:
+  group: vscode-extension-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 本体のジョブで確かめないのは、拡張機能は依存（@types/vscode など）を別に入れる別のパッケージで、本体の npm ci では型を解決できないため
+  vscode-extension:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: vscode-extension
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: vscode-extension/package-lock.json
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Build
+        run: npm run build

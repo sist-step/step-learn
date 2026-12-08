@@ -1,0 +1,83 @@
+name: Docker
+
+# CI に入れないのは、イメージに関わらない PR でも毎回回すと、非公開リポジトリの Actions の無料枠を使い切るため。
+# アプリのコードだけを変えた PR でイメージが起動しなくなっても、beta へのデプロイ（イメージのビルドと起動）で止まる
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - compose.yaml
+      - package.json
+      - package-lock.json
+      - sandbox/**
+      - browser/**
+      - .github/workflows/docker.yml
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image
+        run: docker compose build
+      - name: Smoke test
+        run: docker compose up -d --wait --wait-timeout 60
+      # sandbox のヘルスチェックだけで済ませないのは、アプリのコンテナのユーザーがソケットにつなげることまでは確かめられないため
+      - name: Run code in the sandbox
+        run: |
+          docker compose exec -T app node -e '
+            const req = require("node:http").request({ socketPath: "/run/sandbox/sandbox.sock", path: "/run", method: "POST" }, (res) => {
+              let body = ""
+              res.on("data", (chunk) => (body += chunk))
+              res.on("end", () => {
+                console.log(body)
+                process.exit(JSON.parse(body).stdout === "ok\n" ? 0 : 1)
+              })
+            })
+            req.end(JSON.stringify({ language: "python", code: "print(\"ok\")" }))
+          '
+      # 押したときの変化まで確かめるのは、ネットワークも権限もないコンテナで、Chromium が起動してページを操作できることを確かめるため
+      - name: Open a page in the browser
+        run: |
+          docker compose exec -T app node -e '
+            const html = "<button onclick=\"this.textContent = 1 + 1\">押す</button>"
+            const req = require("node:http").request({ socketPath: "/run/browser/browser.sock", path: "/render", method: "POST" }, (res) => {
+              let body = ""
+              res.on("data", (chunk) => (body += chunk))
+              res.on("end", () => {
+                console.log(body)
+                const record = JSON.parse(body)
+                process.exit(record.status === "ok" && record.clicks.some((c) => c.changes.some((l) => l.includes("2"))) ? 0 : 1)
+              })
+            })
+            req.end(JSON.stringify({ html }))
+          '
+      # 上の確認に含めないのは、Tailwind の CSS ではボタンの既定の見た目が変わり、どちらが壊れたのか分からなくなるため
+      - name: Open a Tailwind page in the browser
+        run: |
+          docker compose exec -T app node -e '
+            const html = "<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script><button class=\"p-4 hover:underline\">a</button>"
+            const req = require("node:http").request({ socketPath: "/run/browser/browser.sock", path: "/render", method: "POST" }, (res) => {
+              let body = ""
+              res.on("data", (chunk) => (body += chunk))
+              res.on("end", () => {
+                console.log(body)
+                const { status, views, hovers } = JSON.parse(body)
+                const styled = status === "ok" && views.every((v) => v.lines.some((l) => l.includes("padding:16px")))
+                process.exit(styled && hovers.some((h) => h.changes.some((l) => l.includes("underline"))) ? 0 : 1)
+              })
+            })
+            req.end(JSON.stringify({ html }))
+          '
+      - name: Show logs
+        if: failure()
+        run: docker compose logs
+      - name: Clean up
+        if: always()
+        run: docker compose down -v
