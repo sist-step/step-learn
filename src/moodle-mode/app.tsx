@@ -17,6 +17,7 @@ import { CODE_BODY_LIMIT, codeRoutes, codeVscodeApi, createCodeHandlers, isCodeR
 import { createQuizHandlers, quizRoutes } from '../features/quiz/handlers'
 import { collabRoutes, createCollabHandlers } from '../features/collab/handlers'
 import { createMcpHandlers, mcpRoutes } from '../features/mcp/handlers'
+import { LOCKDOWN_PING_PATH, createLockdownHandlers, lockdownApi, lockdownPing, lockdownRoutes } from '../features/lockdown/handlers'
 import { agentBackend } from './agent'
 import { canUseMoodleAi, isMoodleAiTeacher, moodleAssistant } from './ai-assistant'
 import { aiLedger, usageByUser } from './ai-usage'
@@ -29,6 +30,7 @@ import { presentationBackend } from './presentation'
 import { quizBackend } from './quiz'
 import { collabBackend } from './collab'
 import { mcpBackend } from './mcp'
+import { lockdownBackend } from './lockdown'
 import { ErrorPage, errorContent, type ErrorContent } from './views'
 
 const app = new Hono<MoodleEnv>()
@@ -40,6 +42,7 @@ const userBodyLimit = limitBody(MAX_FILE_SIZE + 1024 * 1024, FILE_TOO_LARGE)
 
 // 最初に置くのは、CSRF の検証など前のミドルウェアで起きたエラーも、エラーの画面で描けるようにするため
 app.use(renderer)
+app.get(LOCKDOWN_PING_PATH, lockdownPing)
 app.use(secureHeaders())
 // ログアウトの通知を除かなくてよいのは、JSON で届き、フォームの送信とはみなされないため
 app.use(csrfGuard)
@@ -91,6 +94,7 @@ app.route('/api/vscode/agent', agentApi(agentBackend))
 app.route('/api/vscode/code', codeVscodeApi(codeBackend))
 app.route('/api/vscode/presentation', presentationApi(presentationBackend))
 app.route('/api/vscode', vscodeApi(bundleBackend))
+app.route('/api/lockdown', lockdownApi(lockdownBackend))
 app.route('/', mcpRoutes(createMcpHandlers(mcpBackend)))
 
 const auth = new Hono<MoodleEnv>()
@@ -147,6 +151,7 @@ auth.route('/courses', collabRoutes(createCollabHandlers(collabBackend)))
 auth.route('/courses', bundleRoutes(createBundleHandlers(bundleBackend)))
 auth.route('/courses', agentRoutes(createAgentHandlers(agentBackend)))
 auth.route('/courses', presentationRoutes(createPresentationHandlers(presentationBackend)))
+auth.route('/courses', lockdownRoutes(createLockdownHandlers(lockdownBackend)))
 auth.get('/m/:key', h.openExtra)
 auth.route('/ai', aiRoutes(aiHandlers))
 app.route('/', auth)

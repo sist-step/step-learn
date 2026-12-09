@@ -12,6 +12,7 @@ on:
       - package-lock.json
       - sandbox/**
       - browser/**
+      - desktop/**
       - .github/workflows/docker.yml
 
 concurrency:
@@ -21,7 +22,8 @@ concurrency:
 jobs:
   docker:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 15 分にしないのは、キャッシュがないと、デスクトップアプリのビルドだけで 5 分ほどかかるため
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - name: Build image

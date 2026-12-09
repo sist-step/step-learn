@@ -11,6 +11,7 @@ import { applyEditMode, carriesFiles, codeEditor, confirmDialog, confirmNear, di
 import { initRestrictionEditors } from './client/restriction'
 import './features/quiz/client'
 import './features/survey/client'
+import { lockdownHooks, refreshLockdownScreens } from './features/lockdown/client'
 import './client/datetime'
 import { initMascots, initWalkers } from './client/mascot'
 import { aiDocked, aiHooks, initAiPanel, setAiOpen } from './features/ai/client'
@@ -1716,7 +1717,7 @@ type Page = { url: string; redirected: boolean; isHtml: boolean; html: string }
 type Visit = { method?: 'GET' | 'POST'; body?: FormData | URLSearchParams; pop?: boolean; onFail?: () => void }
 
 const PREFETCH_TTL = 10_000
-const prefetched = new Map<string, { at: number; page: Promise<Page> }>()
+const prefetched = new Map<string, { at: number; page: Promise<Page>; done: boolean }>()
 const urlKey = (url: URL) => url.origin + url.pathname + url.search
 let renderedKey = urlKey(new URL(location.href))
 let navController: AbortController | null = null
@@ -1751,7 +1752,7 @@ async function fetchPage(url: URL, init: RequestInit = {}, background = false): 
 function takePrefetched(url: URL) {
   const hit = prefetched.get(urlKey(url))
   prefetched.delete(urlKey(url))
-  return hit && Date.now() - hit.at < PREFETCH_TTL ? hit.page : null
+  return hit && Date.now() - hit.at < PREFETCH_TTL ? hit : null
 }
 
 // 遷移中に先読みしないのは、リダイレクト先で表示するはずのトースト（flash クッキー）を先読みが受け取ってしまうため
@@ -1760,9 +1761,37 @@ function prefetch(url: URL) {
   const hit = prefetched.get(urlKey(url))
   if (hit && Date.now() - hit.at < PREFETCH_TTL) return
   const page = fetchPage(url, {}, true)
-  page.catch(() => prefetched.delete(urlKey(url)))
-  prefetched.set(urlKey(url), { at: Date.now(), page })
+  const entry = { at: Date.now(), page, done: false }
+  page.then(
+    () => (entry.done = true),
+    () => prefetched.delete(urlKey(url)),
+  )
+  prefetched.set(urlKey(url), entry)
 }
+
+// --- デスクトップアプリでは、開いたことのあるページを覚えておき、次に開くときはまず覚えている内容を出してから、新しい内容に直す
+// Web 版で覚えないのは、古い内容が一瞬出るのと引き換えにするほど、ブラウザでは遅さが問題になっていないため
+// 端末に保存しないのは、学校の共有の PC に、前に使った人のページが残るため。アプリを開いている間だけ覚える
+const REMEMBERED_PAGES = 30
+const remembered = new Map<string, Page>()
+// アプリの中かどうかは、アプリが STEP Learn のページにだけ付ける印（desktop/app/src/browser.rs）で見分ける
+const remembersPages = 'stepLearnDesktop' in window
+
+function recall(url: URL) {
+  return remembered.get(urlKey(url)) ?? null
+}
+
+function remember(url: URL, page: Page, doc: Document) {
+  // トーストの出ているページを覚えないのは、次に開いたときにも、同じ知らせが出るため
+  if (!remembersPages || doc.querySelector('[data-toast]')) return
+  remembered.delete(urlKey(url))
+  remembered.set(urlKey(url), page)
+  const oldest = remembered.keys().next()
+  if (remembered.size > REMEMBERED_PAGES && !oldest.done) remembered.delete(oldest.value)
+}
+
+/** 先読みは操作ログに数えられていないので、表示したときに知らせる */
+const sendView = (page: Page) => navigator.sendBeacon('/views', new URLSearchParams({ path: new URL(page.url).pathname }))
 
 const assetSignature = (doc: Document) =>
   $$<HTMLScriptElement>('script[src]', doc.head)
@@ -1970,13 +1999,15 @@ async function visit(url: URL, { method = 'GET', body, pop = false, onFail }: Vi
   if (!pop) saveScroll()
   document.documentElement.setAttribute('aria-busy', 'true')
   try {
-    const fromPrefetch = method === 'GET' && !pop && takePrefetched(url)
-    const page = await (fromPrefetch || fetchPage(url, { method, body, signal: controller.signal }))
+    const fromPrefetch = method === 'GET' && !pop ? takePrefetched(url) : null
+    // 先読みが届いているときに覚えている内容を使わないのは、先読みのほうが新しいため
+    const fromMemory = method === 'GET' && !fromPrefetch?.done ? recall(url) : null
+    const page = fromMemory ?? (await (fromPrefetch?.page ?? fetchPage(url, { method, body, signal: controller.signal })))
     if (controller.signal.aborted) return
     if (!page.isHtml) return location.assign(page.url)
     const doc = new DOMParser().parseFromString(page.html, 'text/html')
     if (needsFullLoad(doc)) return location.assign(page.url)
-    if (fromPrefetch) navigator.sendBeacon('/views', new URLSearchParams({ path: new URL(page.url).pathname }))
+    if (fromPrefetch && !fromMemory) sendView(page)
     await loadStyles(doc)
     if (controller.signal.aborted) return
 
@@ -2006,6 +2037,8 @@ async function visit(url: URL, { method = 'GET', body, pop = false, onFail }: Vi
       },
       () => arrive?.(),
     )
+    if (fromMemory) void refreshRemembered(url, fromMemory, fromPrefetch?.page)
+    else if (method === 'GET') remember(url, page, doc)
   } catch {
     if (controller.signal.aborted) return
     if (method === 'GET') return location.assign(url)
@@ -2029,6 +2062,8 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('submit', (e) => {
   prefetched.clear()
+  // 送信のあとに覚えている内容を出さないのは、いま変えたことが、一瞬だけ変える前に戻って見えるため
+  remembered.clear()
   if (e.defaultPrevented) return
   const form = e.target as HTMLFormElement
   const submitter = e.submitter as HTMLButtonElement | HTMLInputElement | null
@@ -2185,6 +2220,28 @@ async function syncLive(run: number, revision: string | null, touched?: AiTouche
     liveRevision = revision
     return
   }
+  await drawLive(doc, run, touched)
+}
+
+/** 覚えている内容で出した画面（visit）を、取り直した内容に直す。pending は、押す前に始まっていた先読み */
+async function refreshRemembered(url: URL, shown: Page, pending?: Promise<Page>) {
+  const run = liveRun
+  // つながらないときに何もしないのは、覚えている内容を見せたままにするほうが、エラーの画面に替えるよりも役に立つため
+  const page = await (pending ?? fetchPage(url)).catch(() => null)
+  if (!page) return
+  if (pending) sendView(page)
+  const doc = new DOMParser().parseFromString(page.html, 'text/html')
+  const sameScreen = page.isHtml && page.url === shown.url && !needsFullLoad(doc)
+  if (sameScreen) remember(url, page, doc)
+  else remembered.delete(urlKey(url))
+  if (run !== liveRun || navController || page.html === shown.html) return
+  // ログイン画面などへ移されたときに差分で直さないのは、URL が前のページのまま、別の画面の中身になるため
+  if (!sameScreen) return location.replace(url)
+  await drawLive(doc, run, undefined, true)
+}
+
+/** 取り直したページを、見ている画面に差分で当てる。always は、CourseLiveSync のない画面でも差分を当てる */
+async function drawLive(doc: Document, run: number, touched?: AiTouched, always = false) {
   $$('noscript', doc.body).forEach((el) => el.remove())
   await loadStyles(doc)
   const live = document.querySelector('main')
@@ -2193,7 +2250,7 @@ async function syncLive(run: number, revision: string | null, touched?: AiTouche
 
   const changes: LiveChange[] = []
   const diffable =
-    (!!touched || !!liveMarker(doc)) &&
+    (always || !!touched || !!liveMarker(doc)) &&
     LIVE_REGIONS.every((sel, i) => {
       const base = liveBase[i]
       const next = doc.querySelector(sel)
@@ -2250,6 +2307,7 @@ document.addEventListener('visibilitychange', () => {
 })
 
 aiHooks.showChange = showAiChange
+lockdownHooks.saved = () => scheduleLive(0)
 aiHooks.isUnsaved = (form) => {
   const drawn = form.id ? liveBase[0]?.querySelector<HTMLFormElement>(`form#${CSS.escape(form.id)}`) : null
   return !!drawn && formValues(form) !== formValues(drawn)
@@ -2282,6 +2340,7 @@ function initContent() {
   applyPdfMode()
   initPdfViewers()
   initVideoPlayers()
+  void refreshLockdownScreens()
   initPresentations()
   initQuizWorlds()
   initCollabs()

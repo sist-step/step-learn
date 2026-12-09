@@ -22,6 +22,7 @@ import {
   type ConstraintResult,
 } from '../features/code/code'
 import { COLLAB_KINDS, COLLAB_SCOPES } from '../features/collab/collab'
+import { LIST_MODES } from '../features/lockdown/lockdown'
 import { DEFAULT_PASS_PERCENT, QUIZ_LOOKS, type QuizAnswerRecord, type QuizQuestion } from '../features/quiz/quiz'
 import { PUBLICATION_STATUSES } from '../features/publication/publication'
 import type { SurveyAnswer, SurveyQuestion } from '../features/survey/survey'
@@ -891,5 +892,33 @@ export const courseGroupMembers = sqliteTable(
     index('course_group_members_course_user').on(t.courseId, t.userId),
     // users ではなく参加の登録につなぐのは、コースから外したときに、そのコースのグループからも一緒に外すため
     foreignKey({ columns: [t.courseId, t.userId], foreignColumns: [enrollments.courseId, enrollments.userId] }).onDelete('cascade'),
+  ],
+)
+
+/** コースごとの PC の制限（features/lockdown）。生徒の PC で動くプログラムが読む */
+export const courseLockdowns = sqliteTable(
+  'course_lockdowns',
+  {
+    courseId: integer('course_id')
+      .primaryKey()
+      .references(() => courses.id, { onDelete: 'cascade' }),
+    enabled: integer('enabled').notNull().default(0),
+    appMode: text('app_mode', { enum: LIST_MODES }).notNull().default('off'),
+    apps: text('apps', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    siteMode: text('site_mode', { enum: LIST_MODES }).notNull().default('off'),
+    sites: text('sites', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    blocking: integer('blocking').notNull().default(0),
+    locked: integer('locked').notNull().default(0),
+    watching: integer('watching').notNull().default(0),
+    lockMessage: text('lock_message').notNull().default(''),
+    updatedAt: integer('updated_at')
+      .notNull()
+      .default(now)
+      .$onUpdate(() => now),
+  },
+  (t) => [
+    index('course_lockdowns_enabled').on(t.enabled),
+    check('course_lockdowns_app_mode', sql`${t.appMode} IN ('off', 'allow', 'block')`),
+    check('course_lockdowns_site_mode', sql`${t.siteMode} IN ('off', 'allow', 'block')`),
   ],
 )

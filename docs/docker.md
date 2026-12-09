@@ -14,6 +14,7 @@ docker compose up -d --build   # http://127.0.0.1:3000
 - ヘルスチェックは `/healthz` で、DB を読めることと `data/` に書き込めることを確かめます
 - ログは json-file で、コンテナごとに 10MB × 3 ファイルまで残します
 - 一緒に起動する `sandbox` サービスは、学生が書いたコードを実行するコンテナです（[sandbox/README.md](../sandbox/README.md)）。ボリューム `step-learn_sandbox-socket` はアプリとの通信用のソケットを置くだけなので、バックアップは要りません
+- イメージには、コースの「PC の制限」で生徒に配る Windows のデスクトップアプリも入っています（[desktop/README.md](../desktop/README.md)）。配る前に確かめることも、そこにあります
 - 一緒に起動する `browser` サービスは、Web の提出を採点の前に開くコンテナです（[browser/README.md](../browser/README.md)）。ボリューム `step-learn_browser-socket` も、ソケットを置くだけなのでバックアップは要りません
 
 ## 小さな VPS で動かす

@@ -14,6 +14,7 @@ import {
   type CodeFiles,
 } from '../features/code/code'
 import { COLLAB_KINDS, COLLAB_SCOPES } from '../features/collab/collab'
+import { LIST_MODES, MAX_LOCK_MESSAGE, lockdownApps, lockdownSites } from '../features/lockdown/lockdown'
 import { checkNames, checkPrefix, parseNames } from '../features/admin/user-batch'
 import { readSurveyForm } from '../features/survey/survey'
 import { COURSE_SLUG_MAX_LENGTH, isCourseSlug } from './course-path'
@@ -741,6 +742,25 @@ const presentationReleased = z.object({
 })
 
 // file を必須にしないのは、ファイルを選ぶカードでだけ送られるため。大きさと中身はストレージの設定と中身で決まるので、ハンドラで確かめる
+const lockdownList = (label: string, reader: typeof lockdownApps) =>
+  z.pipe(z.pipe(text(label, 20_000), z.string().check(rule(reader.check))), z.transform(reader.parse))
+
+const lockdown = z.object({
+  app_mode: choice(LIST_MODES, 'off'),
+  apps: lockdownList('アプリ', lockdownApps),
+  site_mode: choice(LIST_MODES, 'off'),
+  sites: lockdownList('Web サイト', lockdownSites),
+  lock_message: text('ロック中のメッセージ', MAX_LOCK_MESSAGE),
+})
+
+const lockdownEnable = z.object({ enabled: flag() })
+
+const lockdownLock = z.object({ locked: flag() })
+
+const lockdownBlock = z.object({ blocking: flag() })
+
+const lockdownWatch = z.object({ watching: flag() })
+
 const aiDecision = z.object({
   call: hidden(200),
   decision: choice(['approve', 'reject'], 'reject'),
@@ -815,6 +835,11 @@ const FORMS = {
   publicationStatus,
   bundleSync,
   presentationReleased,
+  lockdown,
+  lockdownEnable,
+  lockdownLock,
+  lockdownWatch,
+  lockdownBlock,
   aiDecision,
   aiApproveAll,
   aiChat,

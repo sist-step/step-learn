@@ -65,5 +65,6 @@ moodle/              Moodle モード用の Moodle プラグインと検証用�
 sandbox/             学生が書いたコードを実行するコンテナ
 browser/             Web の提出を headless Chromium で開くコンテナ
 vscode-extension/    VS Code の拡張機能（STEP Learn for VSCode）
+desktop/             デスクトップアプリ（Tauri）。生徒の Windows の PC に「PC の制限」をかける
 docs/                運用のドキュメント
 ```

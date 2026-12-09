@@ -1,0 +1,80 @@
+/* STEP Learn の画面（src/styles/base.css）と同じ紙の色と文字にそろえる */
+:root {
+  --bg: oklch(0.962 0.007 85);
+  --surface: oklch(0.997 0.002 85);
+  --border: oklch(0.86 0.01 85);
+  --text: oklch(0.2 0.012 60);
+  --muted: oklch(0.48 0.013 60);
+  --primary: oklch(0.87 0.17 93);
+  --focus: oklch(0.55 0.15 250);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: grid; place-items: center; padding: 24px;
+  background: var(--bg); color: var(--text);
+  font: 16px/1.7 ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans JP', sans-serif;
+}
+.card {
+  width: min(520px, 100%); padding: 32px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+}
+h1 { margin: 0 0 8px; font-size: 22px; line-height: 1.4; }
+p { margin: 0 0 16px; color: var(--muted); }
+.host { color: var(--text); font-weight: 700; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+button, input { font: inherit; color: inherit; }
+button {
+  height: 44px; padding: 0 20px; cursor: pointer;
+  background: var(--surface); border: 2px solid var(--border); border-radius: 999px; font-weight: 700;
+}
+button.primary { background: var(--primary); border-color: var(--text); }
+input {
+  width: 100%; height: 48px; padding: 0 16px;
+  background: var(--surface); border: 2px solid var(--border); border-radius: 12px;
+}
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* ===== ウィンドウの上のバー（高さは desktop/app/src/browser.rs の TOOLBAR_HEIGHT） ===== */
+body.toolbar {
+  display: flex; align-items: center; gap: 6px; padding: 0 8px; overflow: hidden;
+  background: var(--bg); border-bottom: 1px solid var(--border); user-select: none; cursor: default;
+}
+.toolbar nav { display: flex; flex: none; gap: 2px; }
+.toolbar .spacer { flex: 1; }
+.toolbar button {
+  display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  background: none; border: 0; border-radius: 8px; color: var(--muted);
+}
+.toolbar button:hover { background: var(--border); color: var(--text); }
+.toolbar button:active { scale: 0.94; }
+.toolbar button:disabled { opacity: 0.35; pointer-events: none; }
+.toolbar svg { width: 18px; height: 18px; stroke-linecap: round; stroke-linejoin: round; }
+/* 幅を縮められるようにするのは、タブが増えても、右のボタンをウィンドウの外へ押し出さないため */
+.toolbar .tabs { display: flex; flex: 0 1 auto; gap: 4px; min-width: 0; overflow: hidden; }
+.toolbar .tab { display: flex; flex: 0 1 200px; align-items: center; min-width: 0; height: 32px; border-radius: 8px; }
+.toolbar .tab:hover { background: var(--border); }
+.toolbar .tab.is-active { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
+.toolbar .tab-title {
+  display: block; flex: 1; width: auto; min-width: 0; padding: 0 4px 0 10px;
+  font-size: 13px; font-weight: 500; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.toolbar .tab.is-active .tab-title { color: var(--text); }
+.toolbar .tab-title:hover, .toolbar .tab-title:active { background: none; scale: none; }
+.toolbar .tab-close { flex: none; width: 22px; height: 22px; margin-right: 5px; border-radius: 6px; }
+.toolbar .tab-close svg { width: 14px; height: 14px; }
+
+/* ===== 読み込み中 ===== */
+/* すぐに出さないのは、ふつうは一瞬でつながり、そのたびに画面がちらつくため */
+.loading { display: grid; justify-items: center; gap: 16px; opacity: 0; animation: appear 0.2s 0.4s forwards; }
+.loading p { margin: 0; }
+.spinner { width: 36px; height: 36px; border: 4px solid var(--border); border-top-color: var(--text); border-radius: 50%; animation: spin 0.8s linear infinite; }
+[hidden] { display: none !important; }
+@keyframes appear { to { opacity: 1; } }
+@keyframes spin { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+
+/* ===== 画面のロック ===== */
+body.lock { background: oklch(0.2 0.012 60); color: oklch(0.99 0.002 85); cursor: none; user-select: none; }
+.lock-message { max-width: 80vw; margin: 0; color: inherit; font-size: clamp(28px, 5vw, 64px); font-weight: 700; line-height: 1.5; text-align: center; overflow-wrap: anywhere; white-space: pre-wrap; }

@@ -37,7 +37,7 @@ npm run build
 | 何のソフトか・動かし方・ドキュメントの案内 | `README.md` |
 | 機能の使い方（教師・学生向け） | [STEP Docs](https://step-docs.siststep.workers.dev/)（step-docs リポジトリ） |
 | 全体に関わる運用の手順と設定（環境変数・Docker・デプロイ・バックアップなど） | `docs/` のテーマごとのファイル |
-| 特定のディレクトリだけに関わる手順（`sandbox/`・`browser/`・`moodle/`・`vscode-extension/`） | そのディレクトリの README（拡張機能は `DEVELOPMENT.md`。`README.md` は Marketplace のページになるため） |
+| 特定のディレクトリだけに関わる手順（`sandbox/`・`browser/`・`moodle/`・`vscode-extension/`・`desktop/`） | そのディレクトリの README（拡張機能は `DEVELOPMENT.md`。`README.md` は Marketplace のページになるため） |
 | 開発の規則 | `AGENTS.md`、`.claude/skills/`（人向けの流れはこのファイル） |
 | なぜそうしたか | コミットメッセージと PR の本文 |
 

@@ -5,6 +5,7 @@ import { Alert } from '../../components/ui'
 import type { FieldErrors } from '../../lib/forms'
 import { PASSWORD_HINT } from '../../lib/password'
 import { USERNAME_HINT } from '../../lib/username'
+import { ToolsMenu } from '../lockdown/components/tools-menu'
 
 const FormError = ({ message }: { message?: string }) => (message ? <Alert>{message}</Alert> : null)
 
@@ -26,11 +27,14 @@ export const LoginPage = ({
   next = '',
   errors = {},
   microsoft = false,
+  lockdownProgram,
 }: {
   login?: string
   next?: string
   errors?: FieldErrors
   microsoft?: boolean
+  /** 配布するデスクトップアプリが、このサーバーに置いてあるか */
+  lockdownProgram: boolean
 }) => (
   <AuthShell>
     <div class="auth-card">
@@ -65,6 +69,7 @@ export const LoginPage = ({
         <a href="/password/forgot">パスワードを忘れた場合</a>
       </p>
     </div>
+    <ToolsMenu lockdownReady={lockdownProgram} />
   </AuthShell>
 )
 
