@@ -28,6 +28,11 @@ moodle/dev/.moodle/
 # Moodle plugin packages built by `make moodle-zip` (see moodle/README.md)
 moodle/*.zip
 
+# Desktop app (see desktop/README.md)
+desktop/target/
+desktop/app/gen/
+desktop/dist/
+
 # env
 .env
 !.env.example
