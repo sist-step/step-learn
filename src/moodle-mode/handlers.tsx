@@ -21,6 +21,7 @@ import { uploadProblem } from '../lib/storage'
 import { AgentsPage } from '../features/admin/views'
 import { CoursesPage } from '../features/courses/views'
 import { DashboardPage } from '../features/dashboard/views'
+import { programReady } from '../features/lockdown/lockdown-program'
 import { ScreenPage } from '../features/screen/views'
 import { listAgentItems } from './agent'
 import { createSession, destroyByMoodleSid, destroySession, type MoodleEnv } from './auth'
@@ -59,7 +60,9 @@ const LOGIN_FAILED = 'ログインできませんでした。もう一度お試�
 export function showLogin(c: C) {
   if (c.var.user) return c.redirect('/dashboard')
   if (c.req.query('loggedout')) return redirectWith(c, '/login', 'ログアウトしました。', 'info')
-  return c.render(<LoginPage moodleHref={moodleUrl('/')} next={c.req.query('next') ?? ''} />, { title: 'ログイン' })
+  return c.render(<LoginPage moodleHref={moodleUrl('/')} next={c.req.query('next') ?? ''} lockdownProgram={programReady()} />, {
+    title: 'ログイン',
+  })
 }
 
 export async function startLogin(c: C) {

@@ -37,6 +37,7 @@ import { rateLimiter } from '../../lib/rate-limit'
 import { users } from '../../lib/schema'
 import type { AppEnv } from '../../lib/types'
 import { checkUsername, hasEmail, normalizeUsername } from '../../lib/username'
+import { programReady } from '../lockdown/lockdown-program'
 import {
   ForgotPasswordPage,
   ForgotPasswordSentPage,
@@ -64,7 +65,7 @@ function tooManyRequests(c: Context, retryAfter: number) {
 
 export function showLogin(c: Context<AppEnv>) {
   if (c.var.user) return c.redirect('/')
-  return c.render(<LoginPage microsoft={MICROSOFT} next={c.req.query('next')} />, { title: 'ログイン' })
+  return c.render(<LoginPage microsoft={MICROSOFT} lockdownProgram={programReady()} next={c.req.query('next')} />, { title: 'ログイン' })
 }
 
 export async function submitLogin(c: Context<AppEnv>) {
@@ -73,7 +74,13 @@ export async function submitLogin(c: Context<AppEnv>) {
   if (!result.ok) {
     c.status(422)
     return c.render(
-      <LoginPage microsoft={MICROSOFT} login={field(form, 'login', 254)} next={field(form, 'next', 500)} errors={result.errors} />,
+      <LoginPage
+        microsoft={MICROSOFT}
+        lockdownProgram={programReady()}
+        login={field(form, 'login', 254)}
+        next={field(form, 'next', 500)}
+        errors={result.errors}
+      />,
       {
         title: 'ログイン',
       },
@@ -86,9 +93,18 @@ export async function submitLogin(c: Context<AppEnv>) {
   const account = login.toLowerCase()
   const wait = Math.max(loginFailuresByIp.retryAfter(ip), loginFailuresByAccount.retryAfter(account))
   if (wait) {
-    return c.render(<LoginPage microsoft={MICROSOFT} login={login} next={next} errors={{ form: tooManyRequests(c, wait) }} />, {
-      title: 'ログイン',
-    })
+    return c.render(
+      <LoginPage
+        microsoft={MICROSOFT}
+        lockdownProgram={programReady()}
+        login={login}
+        next={next}
+        errors={{ form: tooManyRequests(c, wait) }}
+      />,
+      {
+        title: 'ログイン',
+      },
+    )
   }
   // 照合に失敗してから数えないのは、照合を待つ間に届いた同時のリクエストが、どれも上限の判定を通ってしまうため
   loginFailuresByIp.hit(ip)
@@ -107,6 +123,7 @@ export async function submitLogin(c: Context<AppEnv>) {
     return c.render(
       <LoginPage
         microsoft={MICROSOFT}
+        lockdownProgram={programReady()}
         login={login}
         next={next}
         errors={{ form: 'メールアドレス（ユーザー名）またはパスワードが正しくありません。' }}

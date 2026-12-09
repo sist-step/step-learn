@@ -38,7 +38,7 @@ import { MenuItem, Modal, Popover } from './overlay'
 import { Breadcrumbs, Chip, Progress, ProgressRing, Tabs, type Crumb, type TabItem } from './ui'
 import { useStyle } from './style'
 
-type Tab = 'content' | 'participants' | 'settings'
+type Tab = 'content' | 'participants' | 'settings' | 'lockdown'
 
 const LESSON_BADGE_LABELS: Record<LessonWhen, string> = { prev: '前回', today: '今日', next: '次回' }
 const LESSON_JUMP_LABELS: Record<LessonWhen, string> = { prev: '前回', today: '今回', next: '次回' }
@@ -128,6 +128,7 @@ export const CourseHeader = ({
                 { href: base, label: '教材', active: tab === 'content' },
                 { href: `${base}/participants`, label: '参加者', active: tab === 'participants' },
                 canManage && { href: `${base}/settings`, label: '設定', active: tab === 'settings' },
+                canManage && { href: `${base}/lockdown`, label: 'PC の制限', active: tab === 'lockdown' },
               ] satisfies (TabItem | false)[]
             ).filter((t) => t !== false)}
           />

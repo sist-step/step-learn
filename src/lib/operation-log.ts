@@ -81,6 +81,13 @@ const RULES: Rule[] = [
   post('/courses/:id/groups', 'group.create', 'グループを作成', 'change'),
   post('/courses/:id/groups/\\d+', 'group.update', 'グループを編集', 'change'),
   post('/courses/:id/groups/\\d+/delete', 'group.delete', 'グループを削除', 'important'),
+  post('/courses/:id/lockdown', 'lockdown.update', 'PC の制限を変更', 'change'),
+  post('/courses/:id/lockdown/enable', 'lockdown.enable', 'PC の制限を使う・使わないを切り替え', 'change'),
+  post('/courses/:id/lockdown/block', 'lockdown.block', '生徒の PC のブロックを切り替え', 'change'),
+  // 消すだけにしないのは、規則のない POST は「その他の操作」として残るため
+  skip('/courses/:id/lockdown/watch'),
+  post('/courses/:id/lockdown/lock', 'lockdown.lock', '生徒の画面のロックを切り替え', 'change'),
+  post('/courses/:id/lockdown/devices/forget', 'lockdown.devices.forget', 'つながっていない PC を一覧から消した', 'change'),
 
   post('/courses/:id/sections', 'section.create', 'セクションを追加', 'change'),
   post('/courses/:id/sections/:sid', 'section.update', 'セクションを編集', 'change', 'section'),

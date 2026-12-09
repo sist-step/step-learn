@@ -54,7 +54,8 @@ function formInput(form: HTMLFormElement) {
   return input
 }
 
-function checkForm(form: HTMLFormElement): FieldErrors | null {
+/** フォームを確かめるだけで、エラーは出さない。検証するフォームでなければ null */
+export function checkForm(form: HTMLFormElement): FieldErrors | null {
   const name = form.dataset.validate
   if (!isFormName(name)) return null
   const result = validate(name, formInput(form))
@@ -75,20 +76,26 @@ function setFieldError(form: HTMLFormElement, name: string, message?: string) {
   return true
 }
 
+/** フォームを確かめて、各欄にエラーを出す。検証するフォームでなければ null。unplaced は、出す欄がなかったエラー */
+export function reportForm(form: HTMLFormElement): { valid: boolean; unplaced: string[] } | null {
+  const errors = checkForm(form)
+  if (!errors) return null
+  form.dataset.validated = ''
+  const unplaced = Object.entries(errors).flatMap(([name, message]) => (setFieldError(form, name, message) || !message ? [] : [message]))
+  for (const name of fieldNames(form)) if (!errors[name]) setFieldError(form, name)
+  return { valid: Object.keys(errors).length === 0, unplaced }
+}
+
 document.addEventListener(
   'submit',
   (e) => {
     const form = e.target as HTMLFormElement
-    const errors = checkForm(form)
-    if (!errors) return
-    form.dataset.validated = ''
-    const unplaced = Object.entries(errors).filter(([name, message]) => !setFieldError(form, name, message))
-    for (const name of fieldNames(form)) if (!errors[name]) setFieldError(form, name)
-    if (Object.keys(errors).length === 0) return
+    const report = reportForm(form)
+    if (!report || report.valid) return
     // 送信の処理（確認ダイアログ・再読み込みなしの遷移）より先に止めるため、捕捉の段階で伝わるのを止める
     e.preventDefault()
     e.stopImmediatePropagation()
-    unplaced.forEach(([, message]) => toast(message!, 'error'))
+    report.unplaced.forEach((message) => toast(message, 'error'))
     const invalid = $$<HTMLElement>('[aria-invalid="true"]', form)
     for (const control of invalid) {
       const details = control.closest('details')

@@ -1,0 +1,1 @@
+ALTER TABLE `course_lockdowns` ADD `blocking` integer DEFAULT 0 NOT NULL;
