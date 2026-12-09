@@ -3,7 +3,6 @@
 // 全ページ共通のクライアント処理。JS が無効な環境では renderer の noscript がアプリを使えなくする。
 
 import checkSvg from 'heroicons/24/outline/check.svg?raw'
-import sparklesSvg from 'heroicons/24/outline/sparkles.svg?raw'
 import type { AiTouched } from './features/ai/ai-tool-kit'
 import { formatBytes } from './lib/bytes'
 import { isExcludedPath, treePath } from './lib/file-tree'
@@ -1616,8 +1615,7 @@ function tagAiTarget(target: Element, mark: AiMark) {
   const tag = document.createElement('span')
   tag.className = 'ai-tag'
   tag.setAttribute('aria-hidden', 'true')
-  tag.innerHTML = sparklesSvg.replace('<svg ', '<svg class="icon" width="14" height="14" ')
-  tag.append(AI_MARK_LABELS[mark])
+  tag.textContent = AI_MARK_LABELS[mark]
   tag.style.left = `${r.right + scrollX - 12}px`
   tag.style.top = `${r.top + scrollY}px`
   document.body.append(tag)
