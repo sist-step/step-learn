@@ -304,19 +304,13 @@ document.addEventListener(
     const form = e.target as HTMLFormElement
     if (!form.matches('[data-quiz-form]')) return
     const questions = $$<HTMLElement>('[data-quiz-q]', form)
-    const game = form.matches('[data-quiz-game]')
-    // ゲームの見た目では、一度も開いていないステージも止める。並べ替えと字下げは最初から答えが入っていて、見ないまま採点へ進めてしまうため
-    const missing = questions.filter((q) => !quizAnswered(q) || (game && !q.hasAttribute('data-done')))
+    const missing = questions.filter((q) => !quizAnswered(q))
     questions.forEach((q) => q.classList.toggle('is-missing', missing.includes(q)))
     if (missing.length === 0) return
     // 送信の処理（再読み込みなしの遷移）より先に止めるため、捕捉の段階で伝わるのを止める
     e.preventDefault()
     e.stopImmediatePropagation()
     toast(`まだ答えていない問題が ${missing.length} 問あります。`, 'error')
-    if (game) {
-      $$<HTMLElement>('[data-qg-to]', form).forEach((node, i) => node.classList.toggle('is-missing', missing.includes(questions[i])))
-      qgShow(form, questions.indexOf(missing[0]))
-    }
     missing[0].scrollIntoView({ block: 'center', behavior: 'smooth' })
     missing[0].querySelector<HTMLElement>('input:not([type="hidden"]), textarea, button')?.focus({ preventScroll: true })
   },
@@ -325,48 +319,14 @@ document.addEventListener(
 
 document.addEventListener('input', (e) => (e.target as Element).closest('[data-quiz-q].is-missing')?.classList.remove('is-missing'))
 
-// --- 小テストのゲームの見た目（features/quiz/components/quiz.tsx の GameTake）: 1 問ずつのステージを、道のりと下のボタンで行き来する
-function qgShow(game: HTMLElement, to: number) {
-  const stages = $$<HTMLElement>('[data-qg-stage]', game)
-  const at = Math.min(stages.length - 1, Math.max(0, to))
-  const from = stages.findIndex((stage) => !stage.hidden)
-  if (at === from) return
-  // 並べ替えと字下げは触らなくても答えが入っているので、見てから離れたときにも「答えた」にする
-  if (stages[from]) qgSettle(stages[from])
-  game.dataset.qgDir = at < from ? '-1' : '1'
-  stages.forEach((stage, i) => (stage.hidden = i !== at))
-  const nodes = $$<HTMLElement>('[data-qg-to]', game)
-  nodes.forEach((node, i) => (i === at ? node.setAttribute('aria-current', 'step') : node.removeAttribute('aria-current')))
-  const track = nodes[at]?.closest<HTMLElement>('.qg-track')
-  // scrollIntoView を使わないのは、道のりが画面の外にあるときに、ページまで縦に動いてしまうため
-  if (track) track.scrollTo({ left: nodes[at].offsetLeft - (track.clientWidth - nodes[at].offsetWidth) / 2, behavior: 'smooth' })
-  const [prev, next] = ['-1', '1'].map((d) => game.querySelector<HTMLButtonElement>(`[data-qg-go="${d}"]`))
-  const submit = game.querySelector<HTMLButtonElement>('[data-qg-submit]')
-  const goal = stages[at].hasAttribute('data-qg-goal')
-  const focused = document.activeElement
-  if (prev) prev.disabled = at === 0
-  if (next) next.hidden = goal
-  const now = game.querySelector('[data-qg-now]')
-  if (now) now.textContent = goal ? 'ゴール' : String(at + 1)
-  const of = game.querySelector<HTMLElement>('[data-qg-of]')
-  if (of) of.hidden = goal
-  // 押したボタンが消えたり押せなくなったりするとフォーカスを失うので、同じ向きに進める次のボタンへ移す
-  if (focused === next && goal) (submit ?? prev)?.focus()
-  else if (focused === prev && at === 0) next?.focus()
-  if (game.getBoundingClientRect().top < 0) game.closest('.quiz-game')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-}
-
+// --- 小テストのゲームの見た目（features/quiz/components/quiz.tsx の GameTake）: 3D の端末で開いている問題の答えを確かめる
 document.addEventListener('click', (e) => {
   const target = e.target as Element
   const game = target.closest<HTMLElement>('[data-quiz-game]')
   if (!game) return
-  const go = target.closest<HTMLElement>('[data-qg-go]')
-  const to = target.closest<HTMLElement>('[data-qg-to]')
-  const stages = $$<HTMLElement>('[data-qg-stage]', game)
-  const at = stages.findIndex((stage) => !stage.hidden)
-  if (go) qgShow(game, at + Number(go.dataset.qgGo))
-  else if (to) qgShow(game, Number(to.dataset.qgTo))
-  else if (target.closest('[data-qg-answer]') && stages[at]) void qgCheck(game, stages[at])
+  // 端末で開いている問題。ほかの問題は src/features/quiz/world-game.ts が隠している
+  const stage = $$<HTMLElement>('[data-qg-stage]', game).find((other) => !other.hidden)
+  if (target.closest('[data-qg-answer]') && stage?.dataset.quizQ) void qgCheck(game, stage)
   else if (target.closest('[data-qg-explain-close]')) qgExplain(game, null)
 })
 
@@ -377,14 +337,13 @@ const qgEntries = (stage: HTMLElement) =>
     .map((el): [string, string] => [el.name, el.value])
 
 /**
- * 3D のゲームの「こたえる」（扉のレバー）: サーバーで答えを確かめ、正解ならステージに扉を開ける印（data-qg-passed）を付ける（src/features/quiz/world.ts が見て扉を開く）。
- * 最初に確かめた答えはサーバーが覚え、ゴールの採点に使う（features/quiz/handlers.tsx の check）。まちがえたあとに正解したら、解説を出す
+ * 3D のゲームの「ロックを解除する」: サーバーで答えを確かめ、正解ならステージにゲートを開ける印（data-qg-passed）を付ける（src/features/quiz/world-game.ts が見てゲートを開く）。
+ * 最初に確かめた答えはサーバーが覚え、メインコアの採点に使う（features/quiz/handlers.tsx の check）。まちがえたあとに正解したら、解説を出す
  */
 async function qgCheck(game: HTMLElement, stage: HTMLElement) {
-  qgSettle(stage)
-  if (!stage.hasAttribute('data-done')) {
+  if (!quizAnswered(stage)) {
     stage.classList.add('is-missing')
-    toast('まだ答えが入っていないよ。答えてから「こたえる！」を押してね。', 'error')
+    toast('まだ答えが入っていないよ。答えてから「ロックを解除する」を押してね。', 'error')
     return
   }
   const url = game.dataset.qgCheck
@@ -412,12 +371,12 @@ async function qgCheck(game: HTMLElement, stage: HTMLElement) {
     return
   }
   stage.setAttribute('data-qg-missed', '')
-  // 3D のゲームは、扉の前で動物とレバーの動きで知らせる（preventDefault する）。ノートだけで答えているときはトーストで知らせる
+  // 3D のゲームは、端末の画面とゲートの明かりで知らせる（preventDefault する）。受け取る相手がいなければ、トーストで知らせる
   if (stage.dispatchEvent(new CustomEvent('qg:wrong', { bubbles: true, cancelable: true })))
     toast('ざんねん、ちがうみたい。もう一度考えてみよう。', 'error')
 }
 
-/** 解説を開く（text が null なら閉じる）。開いている間は src/features/quiz/world.ts がマウスを放す */
+/** 解説を開く（text が null なら閉じる）。開いている間は src/features/quiz/world-game.ts がマウスを放す */
 function qgExplain(game: HTMLElement, text: string | null) {
   const box = game.querySelector<HTMLElement>('[data-qg-explain]')
   if (!box) return
@@ -427,28 +386,6 @@ function qgExplain(game: HTMLElement, text: string | null) {
   game.toggleAttribute('data-qg-explaining', text !== null)
   if (text !== null) box.querySelector<HTMLElement>('[data-qg-explain-close]')?.focus()
 }
-
-/** ステージに答えが入っていれば「答えた」にして、道のりに星を付け、答えたステージの数を出し直す */
-function qgSettle(stage: HTMLElement) {
-  const game = stage.closest<HTMLElement>('[data-quiz-game]')
-  if (!game || !stage.dataset.quizQ) return
-  const done = quizAnswered(stage)
-  stage.toggleAttribute('data-done', done)
-  const node = game.querySelector<HTMLElement>(`[data-qg-to="${$$<HTMLElement>('[data-qg-stage]', game).indexOf(stage)}"]`)
-  node?.toggleAttribute('data-done', done)
-  if (done) node?.classList.remove('is-missing')
-  const count = String($$('[data-qg-stage][data-done]', game).length)
-  for (const el of $$('[data-qg-done]', game)) el.textContent = count
-}
-
-function qgMark(e: Event) {
-  const target = e.target as Element
-  const stage = target.closest<HTMLElement>('[data-qg-stage]')
-  // 並べ替えと字下げは最初から答えが入っているので、問題文を押しただけでは「答えた」にしない
-  if (stage && (e.type !== 'click' || target.closest('button, label, input, [data-quiz-line]'))) qgSettle(stage)
-}
-document.addEventListener('click', qgMark)
-document.addEventListener('input', qgMark)
 
 document.addEventListener('keydown', (e) => {
   const game = (e.target as Element).closest<HTMLElement>('[data-qg-explaining]')

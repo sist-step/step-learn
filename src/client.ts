@@ -1350,10 +1350,10 @@ let quizWorld: Promise<typeof import('./features/quiz/world')> | null = null
 function initQuizWorlds() {
   void quizWorld?.then(({ releaseDetachedQuizWorlds }) => releaseDetachedQuizWorlds())
   const hosts = $$<HTMLElement>('[data-qg-world]:not([data-ready])')
-  // 動きを減らす設定で読み込まないのは、3D を描かずに 2D の表示を残すので、three.js を取りに行くだけ無駄になるため
+  // 動きを減らす設定では 3D を描かずに、問題を一覧で出す（quiz-game.css）ので、three.js を取りに行かない
   if (!hosts.length || reducedMotion()) return
   quizWorld ??= import('./features/quiz/world')
-  // 失敗してもトーストを出さないのは、2D の道のりが残っていて、解答には困らないため
+  // 失敗してもトーストを出さないのは、問題を一覧で出していて、解答には困らないため
   quizWorld.then(({ mountQuizWorld }) => hosts.forEach(mountQuizWorld)).catch(() => hosts.forEach((host) => (host.dataset.flat = '')))
 }
 

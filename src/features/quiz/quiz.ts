@@ -56,7 +56,7 @@ type BlankLayout = (typeof BLANK_LAYOUTS)[number]
 const BLANK_FILLS = ['type', 'pick'] as const
 type BlankFill = (typeof BLANK_FILLS)[number]
 
-/** 学生に出す画面の見た目。game は中学生向けで、3D のダンジョンの扉を 1 問ずつ正解して開けながら進み、点数は問題ごとの最初の答えで数える */
+/** 学生に出す画面の見た目。game は中学生向けで、3D の宇宙ステーションのゲートを 1 問ずつ正解して開けながら進み、点数は問題ごとの最初の答えで数える */
 export const QUIZ_LOOKS = ['plain', 'game'] as const
 
 export type QuizLook = (typeof QUIZ_LOOKS)[number]

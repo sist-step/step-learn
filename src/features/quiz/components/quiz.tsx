@@ -35,7 +35,6 @@ import { cx } from '../../../components/cx'
 import { FieldError, FormField, Input, SegmentedControl, TextField, Textarea } from '../../../components/form'
 import { Icon, type IconName } from '../../../components/icons'
 import { Mascot } from '../../../components/mascot'
-import { QUIZ_ANIMALS, QuizAnimal } from './quiz-animal'
 import { useStyle } from '../../../components/style'
 import { Alert, Chip, EmptyState, formatDateTime, Stamp } from '../../../components/ui'
 
@@ -598,7 +597,8 @@ const LookInputs = ({ look, legend }: { look: QuizLook; legend: string }) => (
     />
     <p class="field-hint">
       ゲームは中学生向けの見た目です。3D
-      のダンジョンで、問題ごとの扉を正解して開けながら進みます。点数は、問題ごとの最初の答えで数えます。記述の扉は、答えを書けば開きます。
+      の宇宙ステーションで、問題ごとのゲートを端末で正解して開けながら進みます。点数は、問題ごとの最初の答えで数えます。記述のゲートは、答えを書けば開きます。3D
+      を描けない端末と、動きを減らす設定の端末には、問題を一覧で出します。
     </p>
   </fieldset>
 )
@@ -719,8 +719,6 @@ const FlowPicker = ({ code, name }: { code: string; name: string }) => (
     </div>
   </div>
 )
-
-const range = (n: number) => Array.from({ length: n }, (_, i) => i)
 
 const textAttrs = { autocomplete: 'off', autocapitalize: 'none', spellcheck: false } as const
 
@@ -915,10 +913,7 @@ const Question = ({
   return (
     <li class={cx('quiz-q', status && `is-${status}`)} data-quiz-q={q.kind}>
       <div class="quiz-q-head">
-        {look === 'game' && (
-          <QuizAnimal kind={q.kind} size={44} mood={status === 'right' ? 'happy' : status === 'wrong' ? 'sad' : 'normal'} />
-        )}
-        <span class="quiz-q-num">{look === 'game' ? `ステージ ${no}` : `問 ${no}`}</span>
+        <span class="quiz-q-num">{look === 'game' ? `ゲート ${no}` : `問 ${no}`}</span>
         <span class="quiz-q-kind muted small">{QUIZ_KIND_LABELS[q.kind]}</span>
         {status && (
           <span class="quiz-mark">
@@ -1321,43 +1316,21 @@ const Result = ({ quiz, mine, latest }: { quiz: QuizView; mine: NonNullable<Quiz
 // ---------------------------------------------------------------- ゲームの見た目
 
 /**
- * ゲームの見た目の解答。問題を 1 問ずつのステージにして、上の道のりと下のボタンで行き来する（client.ts）。
- * 3D のゲームでは、扉のレバーで 1 問ずつ答えを確かめ（data-qg-check）、正解するまで扉を開けない。点数は最初の答えで、ゴールでまとめて採点する
+ * ゲームの見た目の解答。3D の宇宙ステーションを歩き、ゲートごとの端末で 1 問ずつ答えを確かめ（data-qg-check）、正解するまでゲートを開けない（src/features/quiz/world-game.ts）。
+ * 点数は最初の答えで、いちばん奥のメインコアでまとめて採点する。
+ * 問題の欄（.qg-panel）は、3D の端末の画面として 1 問ずつ重ねて出す。3D を描けない端末と、動きを減らす設定では、そのまま一覧で出す（quiz-game.css）
  */
 const GameTake = ({ quiz, action }: { quiz: QuizView; action?: string }) => {
   const { questions, passPercent } = quiz
   const count = questions.length
   const body = (
     <>
-      {/* 道のりを 3D の枠の中に置くのは、3D を読み込むまでと、WebGL を使えない端末で、同じ場所に 2D の道のりを出しておくため */}
-      <div class="qg-world" data-qg-world="take" data-kinds={questions.map((q) => q.kind).join(',')}>
-        <ol class="qg-track" aria-label="ステージ">
-          {questions.map((q, i) => (
-            <li class="qg-step" data-quiz-kind={q.kind}>
-              <button
-                type="button"
-                class="qg-node"
-                data-qg-to={i}
-                aria-current={i === 0 ? 'step' : undefined}
-                aria-label={`ステージ ${i + 1}（${QUIZ_KIND_LABELS[q.kind]}）`}
-              >
-                <QuizAnimal kind={q.kind} size={36} />
-                <span class="qg-node-no">{i + 1}</span>
-                <span class="qg-node-star">
-                  <Icon name="star" size={14} />
-                </span>
-              </button>
-            </li>
-          ))}
-          <li class="qg-step qg-goal">
-            <button type="button" class="qg-node" data-qg-to={count} aria-label="ゴール">
-              <Icon name="flag" size={22} />
-            </button>
-          </li>
-        </ol>
-        {/* ここから下は 3D のゲームの画面に重ねる部品。3D を描けたときだけ出す（quiz-game.css）。操作は src/features/quiz/world.ts */}
+      <div class="qg-world" data-qg-world="take">
+        <p class="qg-loading">ステーションを読み込んでいます…</p>
+        {/* ここから下は 3D のゲームの画面に重ねる部品。3D を描けたときだけ出す（quiz-game.css）。操作は src/features/quiz/world-game.ts */}
         <div class="qg-start">
-          <p class="qg-start-title">ダンジョンの扉をあけて、ゴールをめざそう！</p>
+          <p class="qg-start-eyebrow">STEP STATION</p>
+          <p class="qg-start-title">ゲートのロックを解除して、メインコアを再起動しよう</p>
           <Button size="lg" variant="primary" icon="play" data-qg-start>
             ゲームスタート
           </Button>
@@ -1366,49 +1339,35 @@ const GameTake = ({ quiz, action }: { quiz: QuizView; action?: string }) => {
               <kbd>W</kbd>
               <kbd>A</kbd>
               <kbd>S</kbd>
-              <kbd>D</kbd> で歩く・マウスで見まわす・部屋にある玉やブロックは、ねらって<kbd>クリック</kbd>で動かす・<kbd>Esc</kbd>{' '}
-              でメニュー
+              <kbd>D</kbd> で歩く・マウスで見まわす・端末の前で <kbd>E</kbd> か<kbd>クリック</kbd>・<kbd>Esc</kbd> でメニュー
             </span>
             <span class="qg-help-touch">
-              左下のスティックで歩いて、画面をなぞって見まわそう。部屋にある玉やブロックは、タップで動かすよ
+              左下のスティックで歩いて、画面をなぞって見まわそう。端末の前で「つかう」を押すと、問題がひらくよ
             </span>
           </p>
-          <p class="qg-start-keys">答えたら、扉の横のレバーを引こう。正解すると扉がひらくよ（点数になるのは、さいしょの答え）</p>
-          {/* 3D が重い端末や、マウスを使えない人が、同じ問題に 2D のステージで答えられるようにする（src/features/quiz/world.ts が 3D を片付ける） */}
-          <button type="button" class="qg-flat" data-qg-flat>
-            3D を使わずに答える
-          </button>
+          <p class="qg-start-keys">端末の問題に正解すると、ゲートがひらくよ（点数になるのは、さいしょの答え）</p>
         </div>
         <div class="qg-hud">
           <Button size="sm" icon="x" data-qg-exit>
             やめる
           </Button>
-          <p class="qg-world-score" title="開けた扉">
-            <Icon name="star" size={16} />
+          <p class="qg-world-score" title="解除したゲート">
+            <Icon name="lockOpen" size={16} />
+            <span class="sr-only">解除したゲート</span>
             <span data-qg-opened>0</span> / {count}
           </p>
-          <p class="qg-world-score" title="集めた宝石">
-            <span class="qg-gem" aria-hidden="true" />
-            <span class="sr-only">宝石</span>
-            <span data-qg-gems>0</span>
-          </p>
-          <Button size="sm" icon="book" data-qg-note>
-            ノート
+          <Button size="sm" icon="terminal" data-qg-note>
+            端末
             <kbd class="qg-help-keys">N</kbd>
           </Button>
         </div>
         <p class="qg-quest" data-qg-quest aria-live="polite" />
-        {/* 照準が合っているものを押すと、何が起きるか */}
+        {/* 端末に手が届くときに、何を押せばよいか */}
         <p class="qg-act" data-qg-act aria-hidden="true" hidden>
-          <kbd>クリック</kbd>
+          <kbd>E</kbd>
           <span data-qg-act-label />
         </p>
-        <canvas class="qg-map" data-qg-map aria-hidden="true" />
         <span class="qg-aim" aria-hidden="true" />
-        {/* 動かせるものに重ねる、Tab キーで選ぶための目印。中のボタンは src/features/quiz/world.ts が、いまいる部屋のものに合わせて作る */}
-        <div class="qg-spots" data-qg-spots />
-        {/* 黒板や表に文字を書くときに、キーボードの入力を受け取る欄。ゲームの間は 2D のステージを隠していて、そこの欄にはフォーカスできないため */}
-        <textarea class="qg-typer" data-qg-typer tabindex={-1} autocomplete="off" autocapitalize="none" spellcheck={false} />
         {/* Esc などでマウスが外れたときのメニュー。マウスを閉じ込めている間は「やめる」を押せないので、ここにも置く */}
         <div class="qg-pause">
           <p class="qg-pause-title">ひとやすみ</p>
@@ -1419,7 +1378,7 @@ const GameTake = ({ quiz, action }: { quiz: QuizView; action?: string }) => {
             やめる
           </Button>
         </div>
-        {/* まちがえたあとに正解したときの解説（client.ts の qgCheck）。ゲームの枠の直下に置かないのは、全画面で遊んでいる間は 3D の枠の外が隠れるため */}
+        {/* まちがえたあとに正解したときの解説（client.ts の qgCheck）。ゲームの枠の直下に置かないのは、遊んでいる間は 3D の枠が画面全体を覆うため */}
         <div class="qg-explain" data-qg-explain role="dialog" aria-modal="true" aria-labelledby="qg-explain-title" hidden>
           <div class="qg-explain-card">
             <p class="qg-explain-badge">
@@ -1439,47 +1398,42 @@ const GameTake = ({ quiz, action }: { quiz: QuizView; action?: string }) => {
           <div class="qg-stick" data-qg-stick>
             <span class="qg-stick-knob" />
           </div>
-          <button type="button" class="qg-pad-btn" data-qg-jump>
-            ジャンプ
+          <button type="button" class="qg-pad-btn" data-qg-use hidden>
+            つかう
           </button>
         </div>
       </div>
-      {/* 問題を 1 つの枠で包むのは、3D のゲームでは、この枠を「ノート」として画面に重ねて開け閉めするため（src/features/quiz/world.ts） */}
+      {/* 問題を 1 つの枠で包むのは、3D のゲームでは、この枠を端末の画面として重ねて開け閉めするため（src/features/quiz/world-game.ts） */}
       <div class="qg-panel" tabindex={-1}>
+        <div class="qg-panel-head">
+          <span class="qg-panel-led" aria-hidden="true" />
+          <p class="qg-panel-title" data-qg-title>
+            ロック端末
+          </p>
+        </div>
         <ol class="qg-stages">
           {questions.map((q, i) => (
-            <li class="quiz-q qg-stage" data-quiz-q={q.kind} data-quiz-id={q.id} data-qg-stage hidden={i > 0}>
-              <div class="qg-host">
-                <QuizAnimal kind={q.kind} size={88} label={QUIZ_ANIMALS[q.kind].name} />
-                <div class="qg-bubble">
-                  <p class="qg-stage-name">
-                    ステージ {i + 1}
-                    <span class="qg-kind">{QUIZ_KIND_LABELS[q.kind]}</span>
-                  </p>
-                  <p class="qg-hint">{QUIZ_ANIMALS[q.kind].hint}</p>
-                </div>
+            <li class="quiz-q qg-stage" data-quiz-q={q.kind} data-quiz-id={q.id} data-qg-stage>
+              <div class="quiz-q-head">
+                <span class="quiz-q-num">ゲート {i + 1}</span>
+                <span class="quiz-q-kind muted small">{QUIZ_KIND_LABELS[q.kind]}</span>
               </div>
               <p class="quiz-prompt">{q.prompt}</p>
               <TakeBody q={q} />
             </li>
           ))}
-          {/* 採点のボタンを最後の問題に置かないのは、3D のゲームで「ゴールの島に着いたら採点」という区切りにするため。2D でも同じ流れにそろえる */}
-          <li class="quiz-q qg-stage qg-goal-stage" data-qg-stage data-qg-goal hidden>
-            <div class="qg-host">
-              <span class="qg-goal-flag" aria-hidden="true">
-                <Icon name="flag" size={44} />
-              </span>
-              <div class="qg-bubble">
-                <p class="qg-stage-name">ゴール</p>
-                <p class="qg-hint">
-                  {action
-                    ? 'ここまでおつかれさま！ ぜんぶのステージに答えたら、こたえあわせをしよう。'
-                    : '学生には、ここに「こたえあわせ」のボタンが出ます。'}
-                </p>
-              </div>
+          {/* 採点のボタンを最後の問題に置かないのは、「メインコアに着いたら採点」という区切りにするため */}
+          <li class="quiz-q qg-stage qg-goal-stage" data-qg-stage data-qg-goal>
+            <div class="quiz-q-head">
+              <span class="quiz-q-num">メインコア</span>
             </div>
+            <p class="qg-hint">
+              {action
+                ? 'ここまでおつかれさま！ こたえあわせをして、メインコアを再起動しよう。'
+                : '学生には、ここに「こたえあわせ」のボタンが出ます。'}
+            </p>
             <p class="qg-goal-count">
-              答えたステージ <strong data-qg-done>0</strong> / {count}
+              解除したゲート <strong data-qg-opened>0</strong> / {count}
             </p>
             {action && (
               <Button type="submit" size="lg" variant="success" icon="check" data-qg-submit>
@@ -1488,34 +1442,24 @@ const GameTake = ({ quiz, action }: { quiz: QuizView; action?: string }) => {
             )}
           </li>
         </ol>
+        <p class="qg-panel-msg" data-qg-msg role="status" />
         <div class="qg-panel-foot">
           <Button size="lg" data-qg-close>
             とじる
             <kbd class="qg-help-keys">Esc</kbd>
           </Button>
-          <Button size="lg" variant="primary" icon="check" data-qg-answer>
-            こたえる！
+          <Button size="lg" variant="primary" icon="lockOpen" data-qg-answer>
+            ロックを解除する
           </Button>
         </div>
-      </div>
-      <div class="qg-nav">
-        <Button size="lg" icon="chevronLeft" data-qg-go="-1" disabled>
-          もどる
-        </Button>
-        <p class="qg-count" aria-live="polite">
-          <strong data-qg-now>1</strong>
-          <span data-qg-of> / {count}</span>
-        </p>
-        <Button size="lg" variant="primary" iconEnd="chevronRight" data-qg-go="1">
-          つぎへ
-        </Button>
       </div>
     </>
   )
   return (
     <>
       <p class="qg-lead">
-        全 {count} ステージ。{passCount(count, passPercent)} 問以上の正解でクリア！
+        全 {count} ゲート。{passCount(count, passPercent)} 問以上の正解でクリア！
+        {questions.some((q) => q.kind === 'essay') && '記述の問題は、先生が採点します。'}
       </p>
       {action ? (
         <form
@@ -1538,44 +1482,23 @@ const GameTake = ({ quiz, action }: { quiz: QuizView; action?: string }) => {
   )
 }
 
-const CONFETTI = 16
-
 const GameResult = ({ quiz, mine, latest }: { quiz: QuizView; mine: NonNullable<QuizView['mine']>; latest: QuizAttemptView }) => {
   const { score, passed, pending } = latest
   const stars = quizStars(score, passed)
   const full = mine.count >= MAX_QUIZ_ATTEMPTS
-  const kinds = QUIZ_KINDS.filter((kind) => latest.review.some((item) => item.question.kind === kind))
   const need = passCount(score.total, quiz.passPercent) - score.correct
   const waiting = !passed && pending > 0
   return (
     <>
       <div class={cx('qg-result', passed && 'is-clear')}>
-        {passed && (
-          <span class="qg-confetti" aria-hidden="true">
-            {range(CONFETTI).map((i) => (
-              <i style={`--i: ${i}`} />
-            ))}
-          </span>
-        )}
-        <div class="qg-world" data-qg-world="result" data-kinds={kinds.join(',')} data-stars={stars} data-passed={passed || undefined}>
-          <div class="qg-crowd">
-            {kinds.map((kind) => (
-              <QuizAnimal kind={kind} size={56} mood={passed ? 'happy' : 'sad'} />
-            ))}
-          </div>
-          <div class="qg-stars" aria-hidden="true">
-            {range(3).map((i) => (
-              <span class={cx('qg-star', i < stars && 'is-on')}>
-                <Icon name="star" size={44} />
-              </span>
-            ))}
-          </div>
-        </div>
+        {/* メインコアの前に星を並べた 3D（src/features/quiz/world.ts）。星の数は、下の文字でも伝える */}
+        <div class="qg-world" data-qg-world="result" data-stars={stars} data-passed={passed || undefined} />
         <p class="qg-result-title">
-          {stars === 3 ? 'パーフェクト！' : passed ? 'ステージクリア！' : waiting ? '先生の採点を待っているよ' : 'あとすこし！'}
+          {stars === 3 ? 'パーフェクト！' : passed ? 'ミッションクリア！' : waiting ? '先生の採点を待っているよ' : 'あとすこし！'}
         </p>
-        {/* 星の数を文字でも置くのは、3D に切り替わると 2D の星を隠すので、読み上げで数が伝わらなくなるため */}
-        <p class="sr-only">星 {stars} つ（3 つ中）</p>
+        <p class="qg-result-stars">
+          星 <strong>{stars}</strong> / 3
+        </p>
         <p class="qg-result-score">
           <strong>{score.correct}</strong> / {score.total} 問正解
         </p>
@@ -1603,9 +1526,10 @@ const GameResult = ({ quiz, mine, latest }: { quiz: QuizView; mine: NonNullable<
  * 教師には学生と同じ問題を、採点のボタンなしで出す。editHref は教師にだけ渡す編集画面
  */
 export const QuizPanel = ({ quiz, editHref }: { quiz: QuizView; editHref?: string }) => {
-  useStyle('/src/components/form.css', '/src/features/quiz/components/quiz.css')
   const { mine } = quiz
   const game = quiz.look === 'game'
+  useStyle('/src/components/form.css', '/src/features/quiz/components/quiz.css')
+  if (game) useStyle('/src/features/quiz/components/quiz-game.css')
   const Take = game ? GameTake : TakeForm
   const Shown = game ? GameResult : Result
   if (quiz.questions.length === 0)
