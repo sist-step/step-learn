@@ -14,6 +14,8 @@ import {
   Scene,
   SpotLight,
   Vector3,
+  type Material,
+  type Mesh,
   type MeshStandardMaterial,
   type WebGLRenderer,
 } from 'three'
@@ -74,6 +76,13 @@ const LOOK = 0.0022
 /** 端末に手が届く距離と、端末の画面の前に立つときの距離 */
 const REACH = 2.5
 const STAND = 1.02
+/** 端末の画面に問題を映すとき、寄った画面が枠の縦か横をどれだけ埋めるか */
+const FILL = 0.8
+/** これより横長の枠でだけ、問題を端末の画面に映す。縦長の枠では、画面に寄っても文字が小さすぎて読めないため */
+const WIDE = 1.15
+/** 問題を映しはじめる距離と、くっきり映しきる距離（m） */
+const SHOW_FAR = 2.4
+const SHOW_NEAR = 1.2
 /** 扉が開ききるまでの時間と、まちがえたときに画面を赤くしておく時間（秒） */
 const OPENING = 2.2
 /** 正解したあと、開いていく扉を見るために立つ場所（ゲートの手前へ何 m か） */
@@ -92,6 +101,37 @@ const MOVES: Partial<Record<string, [forward: number, strafe: number]>> = {
 const TURNS: Partial<Record<string, number>> = { ArrowLeft: 1, ArrowRight: -1 }
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
+/** 端末の画面の四隅（左上・右上・右下・左下）。1 は右・下 */
+const CORNERS = [
+  [0, 0],
+  [1, 0],
+  [1, 1],
+  [0, 1],
+] as const
+const corner = new Vector3()
+const quad: [number, number][] = CORNERS.map(() => [0, 0])
+const boxOf = (mesh: Mesh) => {
+  mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox()
+  return mesh.geometry.boundingBox!
+}
+
+/** 幅 w・高さ h の長方形を、四隅が quad（左上・右上・右下・左下）に来るように映す CSS の変形 */
+function projection(w: number, h: number, [[x0, y0], [x1, y1], [x2, y2], [x3, y3]]: [number, number][]) {
+  const dx1 = x1 - x2
+  const dx2 = x3 - x2
+  const dy1 = y1 - y2
+  const dy2 = y3 - y2
+  const sx = x0 - x1 + x2 - x3
+  const sy = y0 - y1 + y2 - y3
+  const det = dx1 * dy2 - dx2 * dy1 || 1e-9
+  const g = (sx * dy2 - dx2 * sy) / det
+  const k = (dx1 * sy - sx * dy1) / det
+  const a = (x1 - x0 + g * x1) / w
+  const b = (x3 - x0 + k * x3) / h
+  const d = (y1 - y0 + g * y1) / w
+  const e = (y3 - y0 + k * y3) / h
+  return `matrix3d(${[a, d, 0, g / w, b, e, 0, k / h, 0, 0, 1, 0, x0, y0, 0, 1].join(',')})`
+}
 const ease = (dt: number, speed: number) => 1 - Math.exp(-dt * speed)
 const smooth = (t: number) => t * t * (3 - 2 * t)
 const turnTo = (from: number, to: number, amount: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * amount
@@ -184,11 +224,17 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   let explaining = false
   /** 自分でマウスを放したとき（端末を開いたときなど）に、止まったことにしないための印 */
   let quiet = false
+  /** マウスの固定を頼んで、答えを待っている間 */
+  let asking = false
   /** 解説を閉じたあとに、マウスを固定し直すか */
   let relock = false
   let dirty = true
   /** 端末を開いているゲート（count ならメインコアの制御盤） */
   let shown = -1
+  /** 問題を、画面の真ん中に重ねず、3D の端末の画面に映すか（横長の枠のとき） */
+  let onScreen = false
+  /** 正解したあと、解説を読み終えるまで開いておく端末（ゲートの番号） */
+  let hold = -1
   /** 端末の前へ自動で歩いていく先 */
   let glide: { eye: Vector3; yaw: number; pitch: number } | null = null
   /** 正解したあと、開いていく扉を見せるために立たせる場所。自分で動かすか、扉が開ききったら、やめる */
@@ -305,13 +351,19 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   const grab = (closing = false) => {
     // タッチ端末でも固定できるブラウザがあるが、固定すると、タップした場所ではなく画面の真ん中を押したことになってしまう
     if (coarse.matches) return
-    // 正解で端末が閉じるのと同時に解説が開くので、解説の「つづける」を押すまでは固定しない
+    // 解説を出している間は、解説の「つづける」を押すまで固定しない
     if (!closing && root.hasAttribute('data-qg-explaining')) return
+    // 頼んでいる最中に重ねて頼まない。重ねると、先の頼みが取り消されて、固定が外れたことになり、止まった画面が出るため
+    if (locked() || asking) return
+    asking = true
     try {
       // 新しいブラウザは Promise を返す。Esc で外した直後などに断られても、画面をクリックすればやり直せるので、失敗は捨てる
-      void Promise.resolve(canvas()?.requestPointerLock()).catch(() => {})
+      void Promise.resolve(canvas()?.requestPointerLock())
+        .catch(() => {})
+        .finally(() => (asking = false))
     } catch {
       // 対応していない端末
+      asking = false
     }
   }
   const letGo = () => {
@@ -333,6 +385,22 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     }
   }
 
+  const screenOf = (n: number) => (n < count ? gates[n]?.sector?.screen : hall?.screen) ?? null
+
+  /** 端末の画面の前の、立つ場所。問題を画面に映すときは、画面が枠いっぱいになるまで寄り、映す問題の欄の大きさも決める */
+  function dock(screen: Mesh | null) {
+    if (!screen) return null
+    if (!onScreen) return standBefore(screen, STAND)
+    const size = boxOf(screen).getSize(corner)
+    const view = 2 * Math.tan((camera.fov * Math.PI) / 360)
+    const away = Math.max(size.y / FILL / view, size.x / FILL / (view * camera.aspect))
+    // 寄ったときに、問題の欄が等倍で映る大きさにする。小さく作って引き伸ばすと、文字がにじむため
+    const scale = host.clientHeight / (away * view)
+    panel.style.width = `${Math.round(size.x * scale)}px`
+    panel.style.height = `${Math.round(size.y * scale)}px`
+    return standBefore(screen, away)
+  }
+
   /** 端末を開く・閉じる。n は開くゲート（count なら、メインコアの制御盤） */
   function setOpen(n: number | null) {
     const value = n !== null
@@ -342,8 +410,7 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       stages.forEach((stage, i) => (stage.hidden = i !== n))
       if (title) title.textContent = n < count ? `ゲート ${n + 1} ／ ロック端末` : 'メインコア ／ 制御盤'
       if (message) message.textContent = ''
-      const screen = n < count ? gates[n].sector?.screen : hall?.screen
-      glide = screen ? standBefore(screen, STAND) : null
+      glide = dock(screenOf(n))
     } else glide = null
     if (open === value) return
     open = value
@@ -404,10 +471,10 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       gate.denied = 0
       for (const mesh of gate.sector?.status ?? []) mesh.material = passed ? kit.green : kit.red
       paint(n)
+      // 解説が出るときは、読み終えるまで端末を開いておく。解説も、端末の画面に映すため
       if (passed && playing) {
-        setOpen(null)
-        watch = { gate, z: -(n + 1) * SPAN + WATCH }
-        announce(`ゲート ${n + 1} のロックを解除した！`)
+        if (root.hasAttribute('data-qg-explaining')) hold = n
+        else unlocked(n)
       }
     })
     const opened = String(gates.filter((gate) => gate.passed).length)
@@ -422,9 +489,19 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       quiet = locked()
       letGo()
     } else {
+      const held = hold
+      hold = -1
+      if (held >= 0 && playing) unlocked(held)
       if (relock && playing && !locked()) setPaused(true)
       relock = false
     }
+  }
+
+  /** ロックを外したあと: 端末を閉じ、開いていく扉が見える所まで下がる */
+  function unlocked(n: number) {
+    setOpen(null)
+    watch = { gate: gates[n], z: -(n + 1) * SPAN + WATCH }
+    announce(`ゲート ${n + 1} のロックを解除した！`)
   }
 
   // client.ts から直接呼ばせないのは、three.js を読み込む前の解答を、読み込んだあとで取りこぼさないため
@@ -450,6 +527,7 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   root.addEventListener('click', onClick)
   // マウスが外れたら止める。止めずに続けると、Esc を押したあと、マウスを動かしても視点が回らない理由が分からないため
   const onLock = () => {
+    asking = false
     if (document.pointerLockElement || !playing) return
     if (quiet) quiet = false
     else if (!open && !explaining) setPaused(true)
@@ -602,8 +680,64 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     yaw = turnTo(yaw, near ? to.yaw : Math.atan2(-dx, -az), k)
     pitch += ((near ? to.pitch : 0) - pitch) * k
     eye += ((near ? to.eye.y : EYE) - eye) * k
+    // 着いたら、ぴたりと止める。近づき続けると、映した問題の欄が毎フレームわずかに動いて、文字がにじむため
+    if (
+      near &&
+      far < 0.002 &&
+      Math.abs(Math.sin(to.yaw - yaw)) < 0.0005 &&
+      Math.abs(to.pitch - pitch) < 0.0005 &&
+      Math.abs(to.eye.y - eye) < 0.001
+    ) {
+      pos.x = to.eye.x
+      pos.z = to.eye.z
+      yaw = to.yaw
+      pitch = to.pitch
+      eye = to.eye.y
+      pace = 0
+    }
     speed.x = speed.z = 0
     pace += (0 - pace) * k
+  }
+
+  /** 問題を映している間は、3D の画面の絵を消しておく。消さないと、映しはじめの薄いうちに、画面の絵が透けて二重に見えるため */
+  let dimmed: { mesh: Mesh; material: Material } | null = null
+  function dim(mesh: Mesh | null) {
+    if (dimmed?.mesh === mesh) return
+    if (dimmed) dimmed.mesh.material = dimmed.material
+    dimmed = mesh ? { mesh, material: mesh.material as Material } : null
+    if (mesh) mesh.material = sectors.blank
+  }
+
+  /** 問題の欄を、3D の端末の画面の四隅に合わせて射影する。離れているうちは薄くし、遠ければ隠す */
+  function place() {
+    const screen = open && onScreen ? screenOf(shown) : null
+    dim(screen)
+    if (!screen) {
+      if (panel.style.transform) for (const name of ['transform', 'opacity', 'visibility']) panel.style.removeProperty(name)
+      return
+    }
+    camera.updateMatrixWorld()
+    const box = boxOf(screen)
+    const { clientWidth: w, clientHeight: h } = host
+    const far = camera.position.distanceTo(screen.getWorldPosition(corner))
+    let seen = clamp((SHOW_FAR - far) / (SHOW_FAR - SHOW_NEAR), 0, 1)
+    CORNERS.forEach(([x, y], i) => {
+      corner
+        .set(x ? box.max.x : box.min.x, y ? box.min.y : box.max.y, 0)
+        .applyMatrix4(screen.matrixWorld)
+        .applyMatrix4(camera.matrixWorldInverse)
+      // カメラの後ろに回った角は、射影すると裏返るので、そのあいだは映さない
+      if (corner.z > -camera.near) seen = 0
+      corner.applyMatrix4(camera.projectionMatrix)
+      quad[i][0] = ((corner.x + 1) / 2) * w
+      quad[i][1] = ((1 - corner.y) / 2) * h
+    })
+    const transform = projection(panel.offsetWidth, panel.offsetHeight, quad)
+    // 変わらないときは書かない。書くたびに、ブラウザが問題の欄を描き直すため
+    if (panel.style.transform === transform && panel.style.opacity === String(seen)) return
+    panel.style.opacity = String(seen)
+    panel.style.visibility = seen > 0 ? '' : 'hidden'
+    panel.style.transform = transform
   }
 
   /** 開いていく扉が見えるように、端末の前から通路の真ん中へ下がって、ゲートのほうを向く */
@@ -761,11 +895,16 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       const bob = Math.sin(stride * 2) * 0.028 * pace
       camera.position.set(pos.x + Math.cos(stride) * 0.018 * pace, eye + bob + idle * Math.sin(time * 0.6) * 0.02, pos.z)
       camera.rotation.set(pitch + idle * Math.sin(time * 0.23) * 0.02, yaw + idle * Math.sin(time * 0.17) * 0.07, 0)
+      place()
       drift(time)
     },
     frame(aspect) {
       // 縦長の画面では、左右が狭くなって端末が見切れるので、画角を広げる
       camera.fov = aspect < 1 ? 82 : aspect < 1.4 ? 72 : 64
+      onScreen = aspect >= WIDE
+      root.toggleAttribute('data-qg-onscreen', onScreen)
+      if (!onScreen) for (const name of ['width', 'height']) panel.style.removeProperty(name)
+      if (open) glide = dock(screenOf(shown))
     },
     tap(touch) {
       if (!playing || paused || open || explaining) return
@@ -811,7 +950,8 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       document.removeEventListener('pointerlockchange', onLock)
       for (const type of STICK_EVENTS) removeEventListener(type, onStick)
       letGo()
-      for (const name of ['data-play', 'data-qg-paused', 'data-qg-open', 'data-qg-aim']) root.removeAttribute(name)
+      for (const name of ['data-play', 'data-qg-paused', 'data-qg-open', 'data-qg-aim', 'data-qg-onscreen']) root.removeAttribute(name)
+      panel.removeAttribute('style')
       stages.forEach((stage) => (stage.hidden = false))
       gates.forEach((_, n) => sleep(n))
       desk?.material.emissiveMap?.dispose()

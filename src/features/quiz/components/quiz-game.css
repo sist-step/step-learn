@@ -93,12 +93,6 @@
 .qg-pause > .btn { min-width: 220px; }
 
 /* まちがえたあとに正解したときの解説（client.ts の qgCheck が開く）。端末より上、メニューより上に重ねる */
-.qg-explain:not([hidden]) { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, var(--qg-night) 72%, transparent); backdrop-filter: blur(4px); }
-.qg-explain-card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; width: min(560px, 100%); max-height: calc(100% - 32px); overflow: auto; padding: 22px 24px; border-radius: var(--radius); background: var(--surface); box-shadow: 0 0 0 6px var(--qg-frame), 0 0 0 7px color-mix(in srgb, var(--qg-go) 60%, transparent), 0 30px 80px rgb(0 0 0 / 0.6); color: var(--text); }
-.qg-explain-badge { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 3px 12px; border-radius: 999px; background: var(--pen-soft); color: var(--pen-text); font-weight: 800; }
-.qg-explain-title { margin: 0; font-size: var(--fs-xl); }
-.qg-explain-text { margin: 0 0 6px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
-.qg-explain-card > .btn { align-self: flex-end; min-width: 160px; }
 
 /* タッチ端末のスティックと「つかう」 */
 @media (hover: none), (pointer: coarse) {
@@ -154,6 +148,63 @@
 [data-play] .qg-panel-foot { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border); }
 [data-play] .qg-panel-foot > .btn { min-width: 190px; }
 .qg-panel:has(.qg-goal-stage:not([hidden])) [data-qg-answer] { display: none; }
+
+/* 解説: 端末の画面の中で、問題の代わりに出す（client.ts の qgExplain） */
+.qg-explain:not([hidden]) { display: grid; flex: 1; min-height: 0; place-items: center; overflow-y: auto; overscroll-behavior: contain; }
+[data-play][data-qg-explaining] .qg-panel > :is(.qg-stages, .qg-panel-msg, .qg-panel-foot) { display: none; }
+.qg-explain-card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; width: min(640px, 100%); padding: clamp(20px, 3vw, 36px); }
+.qg-explain-badge { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 3px 12px; border-radius: 999px; background: var(--pen-soft); color: var(--pen-text); font-weight: 800; }
+.qg-explain-title { margin: 0; font-size: var(--fs-xl); }
+.qg-explain-text { margin: 0 0 6px; font-size: var(--fs-md); line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.qg-explain-card > .btn { align-self: flex-end; min-width: 160px; }
+
+/* 横長の画面: 問題の欄を、3D の端末の画面の四隅に合わせて映す（world-game.ts が transform: matrix3d を書く）。
+   問題を 3D の絵として描かないのは、選択肢や入力欄を、いつもの部品のまま押したり打ったりできるようにするため。
+   色を画面のテーマに合わせないのは、ステーションの端末の画面なので、ライトでもダークでも暗く光らせるため */
+[data-play][data-qg-open][data-qg-onscreen] > .qg-panel {
+  --surface: #0a1318;
+  --surface-2: #0f1b21;
+  --surface-3: #06100c;
+  --surface-raised: #0d181e;
+  --control-bg: var(--surface-raised);
+  --text: var(--qg-ink);
+  --text-2: #b6d3da;
+  --muted: #84a3ab;
+  --border: #1d3540;
+  --border-strong: #2e5361;
+  --field-border: #3f6878;
+  --card-border: var(--border);
+  --code-bg: #04090c;
+  --primary-soft: color-mix(in srgb, var(--qg-amber) 24%, #0a1318);
+  --primary-text: var(--qg-amber);
+  --pen-soft: color-mix(in srgb, var(--pen) 24%, #0a1318);
+  --pen-text: #ff9a7a;
+  top: 0;
+  left: 0;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: radial-gradient(ellipse at 50% 40%, #0d1a20, #050b0e 85%);
+  box-shadow: 0 0 60px color-mix(in srgb, var(--qg-glow) 16%, transparent);
+  color: var(--text);
+  color-scheme: dark;
+  translate: none;
+  transform-origin: 0 0;
+  animation: none;
+  will-change: transform, opacity;
+}
+/* 走査線と、ガラスに映る照明の照り返し。押す邪魔をしないように、上にかぶせるだけにする */
+[data-qg-onscreen] > .qg-panel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(160deg, rgb(255 255 255 / 0.07), transparent 34%), repeating-linear-gradient(to bottom, rgb(255 255 255 / 0.028) 0 1px, transparent 1px 3px); pointer-events: none; }
+[data-qg-onscreen] .qg-panel-head { background: color-mix(in srgb, var(--qg-glow) 10%, #050b0e); border-bottom: 1px solid color-mix(in srgb, var(--qg-glow) 35%, transparent); }
+[data-qg-onscreen] .qg-panel-title { color: var(--qg-glow); text-shadow: 0 0 8px color-mix(in srgb, var(--qg-glow) 60%, transparent); }
+[data-qg-onscreen] .qg-panel-msg:not(:empty) { color: var(--qg-amber); }
+/* ロックを外した端末は、表示灯を緑にする（解説を読んでいる間に見える） */
+.qg-panel:has(.qg-stage[data-qg-passed]:not([hidden])) .qg-panel-led { background: var(--qg-go); box-shadow: 0 0 10px var(--qg-go); }
+/* まちがえたとき: 端末の画面がゆれて、ふちが琥珀色に光る。赤にしないのは、上の .qg-panel-msg と同じ理由 */
+[data-play][data-qg-open][data-qg-onscreen] > .qg-panel.is-denied { animation: qg-denied-screen var(--dur-move) var(--ease); }
+@keyframes qg-denied-screen { 20% { translate: -8px 0; box-shadow: inset 0 0 0 3px var(--qg-amber), 0 0 60px color-mix(in srgb, var(--qg-amber) 35%, transparent); } 40% { translate: 7px 0; } 60% { translate: -4px 0; } 80% { translate: 2px 0; } }
+/* 端末を開いている間は、案内を消す。端末の画面に、何をすればよいかが出ているため */
+[data-qg-open] .qg-quest { display: none; }
 @media (max-width: 1100px) {
   /* 左上のボタンと重ならないように、案内を下の段へ移す */
   [data-play] .qg-quest { top: 60px; left: 16px; max-width: calc(100% - 32px); border-radius: var(--radius); font-size: var(--fs-sm); text-align: left; translate: none; }

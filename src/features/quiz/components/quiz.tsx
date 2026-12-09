@@ -1318,7 +1318,7 @@ const Result = ({ quiz, mine, latest }: { quiz: QuizView; mine: NonNullable<Quiz
 /**
  * ゲームの見た目の解答。3D の宇宙ステーションを歩き、ゲートごとの端末で 1 問ずつ答えを確かめ（data-qg-check）、正解するまでゲートを開けない（src/features/quiz/world-game.ts）。
  * 点数は最初の答えで、いちばん奥のメインコアでまとめて採点する。
- * 問題の欄（.qg-panel）は、3D の端末の画面として 1 問ずつ重ねて出す。3D を描けない端末と、動きを減らす設定では、そのまま一覧で出す（quiz-game.css）
+ * 問題の欄（.qg-panel）は 1 問ずつ、横長の画面では 3D の端末の画面に映し、縦長の画面では画面の真ん中に重ねて出す。3D を描けない端末と、動きを減らす設定では、そのまま一覧で出す（quiz-game.css）
  */
 const GameTake = ({ quiz, action }: { quiz: QuizView; action?: string }) => {
   const { questions, passPercent } = quiz
@@ -1378,22 +1378,6 @@ const GameTake = ({ quiz, action }: { quiz: QuizView; action?: string }) => {
             やめる
           </Button>
         </div>
-        {/* まちがえたあとに正解したときの解説（client.ts の qgCheck）。ゲームの枠の直下に置かないのは、遊んでいる間は 3D の枠が画面全体を覆うため */}
-        <div class="qg-explain" data-qg-explain role="dialog" aria-modal="true" aria-labelledby="qg-explain-title" hidden>
-          <div class="qg-explain-card">
-            <p class="qg-explain-badge">
-              <Icon name="check" size={16} />
-              正解！
-            </p>
-            <h2 class="qg-explain-title" id="qg-explain-title">
-              解説
-            </h2>
-            <p class="qg-explain-text" data-qg-explain-text />
-            <Button size="lg" variant="primary" icon="play" data-qg-explain-close>
-              つづける
-            </Button>
-          </div>
-        </div>
         <div class="qg-pad">
           <div class="qg-stick" data-qg-stick>
             <span class="qg-stick-knob" />
@@ -1442,6 +1426,22 @@ const GameTake = ({ quiz, action }: { quiz: QuizView; action?: string }) => {
             )}
           </li>
         </ol>
+        {/* まちがえたあとに正解したときの解説（client.ts の qgCheck）。問題の欄の外に置かないのは、解説も端末の画面に映して、ゲームの中で読ませるため */}
+        <div class="qg-explain" data-qg-explain role="dialog" aria-modal="true" aria-labelledby="qg-explain-title" hidden>
+          <div class="qg-explain-card">
+            <p class="qg-explain-badge">
+              <Icon name="check" size={16} />
+              正解！
+            </p>
+            <h2 class="qg-explain-title" id="qg-explain-title">
+              解説
+            </h2>
+            <p class="qg-explain-text" data-qg-explain-text />
+            <Button size="lg" variant="primary" icon="play" data-qg-explain-close>
+              つづける
+            </Button>
+          </div>
+        </div>
         <p class="qg-panel-msg" data-qg-msg role="status" />
         <div class="qg-panel-foot">
           <Button size="lg" data-qg-close>
