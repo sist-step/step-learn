@@ -287,7 +287,7 @@ function create(host: HTMLElement): World | null {
     const down = e.type === 'keydown'
     // ボタンにフォーカスがあるときの Enter とスペースは、そのボタンを押すために残す
     if (down && (e.code === 'Enter' || e.code === 'Space') && (e.target as Element).closest?.('button, a')) return
-    if (view.key?.(e.code, down)) e.preventDefault()
+    if (view.key?.(e.code, down, e.repeat)) e.preventDefault()
   }
   const release = () => view.release?.()
   if (view.key) {

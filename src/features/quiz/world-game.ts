@@ -55,7 +55,7 @@ export type View = {
   /** マウスや指を動かして、視点を回したとき（動かした量は px） */
   look?: (dx: number, dy: number) => void
   /** キーを押した・離したとき。操作に使うキーなら true を返す */
-  key?: (code: string, down: boolean) => boolean
+  key?: (code: string, down: boolean, repeat: boolean) => boolean
   /** キャンバスからフォーカスが外れたとき */
   release?: () => void
   stop: () => void
@@ -254,6 +254,8 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   let quiet = false
   /** マウスの固定を頼んで、答えを待っている間 */
   let asking = false
+  /** 端末を閉じる・メニューを閉じるのに使った Esc を、まだ押している間 */
+  let escaping = false
   /** 解説を閉じたあとに、マウスを固定し直すか */
   let relock = false
   let dirty = true
@@ -435,6 +437,9 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     if (!closing && root.hasAttribute('data-qg-explaining')) return
     // 頼んでいる最中に重ねて頼まない。重ねると、先の頼みが取り消されて、固定が外れたことになり、止まった画面が出るため
     if (locked() || asking) return
+    // Esc を離すまで固定しない。ブラウザは、固定している間の Esc を、離したときにも「固定を外す」に使うので、
+    // 押したときに固定すると、端末を閉じた Esc でそのまま固定が外れて、止まった画面まで出てしまう（離したときに key が頼み直す）
+    if (escaping) return
     asking = true
     try {
       // 新しいブラウザは Promise を返す。Esc で外した直後などに断られても、画面をクリックすればやり直せるので、失敗は捨てる
@@ -568,6 +573,7 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     root.toggleAttribute('data-play', value)
     // 次のフレームの sync を待たずに覚えるのは、始めた直後に押した移動のキーを、まだ始めていないものとして捨ててしまうため
     playing = value
+    escaping = false
     release()
     if (value) {
       start()
@@ -1214,10 +1220,19 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       yaw -= dx * LOOK
       pitch = clamp(pitch - dy * LOOK, -1.2, 1.2)
     },
-    key(code, down) {
+    key(code, down, repeat) {
       if (!playing) return false
       if (code === 'Escape') {
-        if (!down || explaining) return false
+        if (!down) {
+          if (!escaping) return false
+          escaping = false
+          if (!paused && !open && !explaining) grab()
+          return true
+        }
+        if (explaining) return false
+        // 押したままの繰り返しは受け取らない。端末を閉じた Esc を押し続けると、続けて止まった画面まで出てしまうため
+        if (repeat) return true
+        escaping = true
         if (open) setOpen(null)
         // マウスを固定している間の Esc は、ブラウザが固定を外すのに使う（onLock が止まった画面を出す）
         else if (!locked()) setPaused(!paused)
@@ -1246,7 +1261,11 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       else keys.delete(code)
       return true
     },
-    release,
+    release() {
+      // Esc を押したまま別のウィンドウへ移ると、離したことが届かない
+      escaping = false
+      release()
+    },
     stop() {
       watcher.disconnect()
       root.removeEventListener('click', onClick)
