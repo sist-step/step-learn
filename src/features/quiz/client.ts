@@ -324,9 +324,10 @@ document.addEventListener('click', (e) => {
   const target = e.target as Element
   const game = target.closest<HTMLElement>('[data-quiz-game]')
   if (!game) return
-  // 端末で開いている問題。ほかの問題は src/features/quiz/world-game.ts が隠している
-  const stage = $$<HTMLElement>('[data-qg-stage]', game).find((other) => !other.hidden)
-  if (target.closest('[data-qg-answer]') && stage?.dataset.quizQ) void qgCheck(game, stage)
+  const multi = game.hasAttribute('data-qg-multi')
+  // 端末で開いている問題。ほかの問題は src/features/quiz/world-game.ts が隠している。マルチプレイでは、出ている問題（play-client.ts が data-qg-live を付ける）
+  const stage = $$<HTMLElement>('[data-qg-stage]', game).find((other) => (multi ? other.hasAttribute('data-qg-live') : !other.hidden))
+  if (target.closest('[data-qg-answer]') && stage?.dataset.quizQ) void (multi ? qgSend(game, stage) : qgCheck(game, stage))
   else if (target.closest('[data-qg-explain-close]')) qgExplain(game, null)
 })
 
@@ -374,6 +375,44 @@ async function qgCheck(game: HTMLElement, stage: HTMLElement) {
   // 3D のゲームは、端末の画面とゲートの明かりで知らせる（preventDefault する）。受け取る相手がいなければ、トーストで知らせる
   if (stage.dispatchEvent(new CustomEvent('qg:wrong', { bubbles: true, cancelable: true })))
     toast('ざんねん、ちがうみたい。もう一度考えてみよう。', 'error')
+}
+
+/**
+ * マルチプレイの「こたえを送る」: 出ている問題の答えを送る。正解かどうかは返らない。採点は、時間になったときにサーバーがまとめて行い、結果は play-client.ts が出す。
+ * 時間になるまでは、送り直した答えで上書きされる
+ */
+async function qgSend(game: HTMLElement, stage: HTMLElement) {
+  if (!quizAnswered(stage)) {
+    stage.classList.add('is-missing')
+    toast('まだ答えが入っていないよ。答えてから「こたえを送る」を押してね。', 'error')
+    return
+  }
+  const url = game.dataset.qgSend
+  const id = stage.dataset.quizId
+  if (!url || !id || stage.hasAttribute('data-qg-checking')) return
+  const body = new FormData()
+  body.set('q', id)
+  for (const [name, value] of qgEntries(stage)) body.append(name, value)
+  stage.setAttribute('data-qg-checking', '')
+  let sent: boolean
+  try {
+    const res = await fetch(url, { method: 'POST', body, headers: { accept: 'application/json' } })
+    if (!res.ok) throw new Error(String(res.status))
+    sent = ((await res.json()) as { ok: boolean }).ok
+  } catch {
+    toast('答えを送れませんでした。通信を確かめて、もう一度ためしてね。', 'error')
+    return
+  } finally {
+    stage.removeAttribute('data-qg-checking')
+  }
+  if (!sent) {
+    toast('この問題は、もうしめきられたよ。', 'info')
+    return
+  }
+  stage.setAttribute('data-qg-sent', '')
+  toast('こたえを送ったよ。時間になるまでは、変えて送り直せるよ。')
+  // 送ったら端末を閉じるのは、まわりを歩いて、みんなの様子を見ながら待てるようにするため
+  game.querySelector<HTMLElement>('[data-qg-close]')?.click()
 }
 
 /** 解説を開く（text が null なら閉じる）。開いている間は src/features/quiz/world-game.ts がマウスを放す */

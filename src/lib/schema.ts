@@ -22,7 +22,7 @@ import {
   type ConstraintResult,
 } from '../features/code/code'
 import { COLLAB_KINDS, COLLAB_SCOPES } from '../features/collab/collab'
-import { DEFAULT_PASS_PERCENT, QUIZ_LOOKS, type QuizAnswerRecord, type QuizQuestion } from '../features/quiz/quiz'
+import { DEFAULT_PASS_PERCENT, DEFAULT_TIME_LIMIT, QUIZ_LOOKS, type QuizAnswerRecord, type QuizQuestion } from '../features/quiz/quiz'
 import { PUBLICATION_STATUSES } from '../features/publication/publication'
 import type { SurveyAnswer, SurveyQuestion } from '../features/survey/survey'
 import type { RunResult } from '../features/code/sandbox'
@@ -541,6 +541,10 @@ export const quizItems = sqliteTable(
     /** 採点のあとに、不正解だった問題の正解と解説も見せる */
     showAnswers: integer('show_answers').notNull().default(1),
     look: text('look', { enum: QUIZ_LOOKS }).notNull().default('plain'),
+    /** ゲームの見た目を、クラスの全員で同じ進み具合で遊ぶ */
+    multi: integer('multi').notNull().default(0),
+    /** マルチプレイの、1 問の制限時間（秒） */
+    timeLimit: integer('time_limit').notNull().default(DEFAULT_TIME_LIMIT),
   },
   (t) => [check('quiz_items_look', sql`${t.look} IN ('plain', 'game')`)],
 )

@@ -24,7 +24,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { buildGame, coarse, type View } from './world-game'
-import { HALL, createEnvironment, createHall, createKit, createOutside } from './world-station'
+import { HALL } from './world-layout'
+import { createEnvironment, createHall, createKit, createOutside } from './world-station'
 
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -51,8 +52,6 @@ function buildResult(host: HTMLElement, renderer: WebGLRenderer, lite: boolean):
   const camera = new PerspectiveCamera(36, 2, 0.1, 1400)
   const hall = createHall(kit, true)
   const outside = createOutside(kit)
-  outside.group.rotation.y = -Math.PI / 2
-  outside.group.position.set(0, 0, -HALL.depth)
   scene.add(hall.group, outside.group)
 
   const tone = passed ? 0x5fe2ff : 0xff7a2e

@@ -80,6 +80,38 @@
 [data-play] .qg-quest { position: absolute; z-index: 2; top: 16px; left: 50%; display: block; max-width: calc(100% - 640px); margin: 0; padding: 7px 18px; border-radius: 999px; font-size: var(--fs-md); font-weight: 700; text-align: center; translate: -50% 0; pointer-events: none; }
 [data-play] .qg-quest:empty { display: none; }
 
+/* 右上の地図。丸く切り抜いて、レーダーのように見せる */
+.qg-map { display: none; }
+[data-play] .qg-map { position: absolute; z-index: 2; top: 16px; right: 16px; display: block; width: 148px; height: 148px; border-radius: 50%; background: color-mix(in srgb, var(--qg-night) 70%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--qg-glow) 40%, transparent); pointer-events: none; }
+[data-play]:is([data-qg-open], [data-qg-paused]) .qg-map { display: none; }
+
+/* ===== 小テスト: マルチプレイの進み具合（play-client.ts が書く）。遊ぶ前と、一覧で出すとき（3D を描けない端末）は、問題の上の帯にする */
+.qg-live { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; padding: 8px 14px; border: 1px solid var(--card-border); border-radius: var(--radius); background: var(--surface); }
+.qg-live p { margin: 0; }
+.qg-live-status { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.qg-live-clock { min-width: 3.4em; padding: 2px 10px; border-radius: 999px; background: var(--surface-3); font: 800 var(--fs-lg) var(--mono); font-variant-numeric: tabular-nums; text-align: center; }
+.qg-live-clock[hidden], .qg-live > .btn[hidden] { display: none; }
+/* 残りわずかを赤にしないのは、赤ペンを「できた」の印だけに使うため（下の .qg-panel-msg と同じ） */
+[data-qg-hurry] .qg-live-clock { background: var(--qg-amber); color: var(--qg-night); }
+[data-qg-offline] .qg-live-status { color: var(--text-2); }
+/* 遊んでいる間は、画面の上の真ん中に重ねる。端末の画面（.qg-panel）より上に置くのは、答えている間も残り時間を見せるため */
+[data-play] > .qg-live { position: absolute; z-index: 4; top: 16px; left: 50%; flex-wrap: nowrap; margin: 0; padding: 5px 8px 5px 16px; border-color: transparent; border-radius: 999px; background: color-mix(in srgb, var(--qg-night) 80%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--qg-glow) 40%, transparent); color: var(--qg-ink); white-space: nowrap; backdrop-filter: blur(6px); translate: -50% 0; }
+[data-play] > .qg-live > .qg-live-clock { background: color-mix(in srgb, var(--qg-glow) 20%, transparent); }
+[data-play][data-qg-hurry] > .qg-live > .qg-live-clock { background: var(--qg-amber); }
+[data-play] > .qg-live > .icon-btn { color: var(--qg-ink); }
+[data-play][data-qg-multi] .qg-quest { top: 66px; }
+/* 一覧で出すときは、出ている問題だけを見せて、その下に「こたえを送る」を出す */
+[data-qg-multi]:not([data-play]) .qg-stage:not([data-qg-live]) { display: none; }
+[data-qg-multi][data-qg-phase='question']:not([data-play]) .qg-panel-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
+[data-qg-multi]:not([data-play]) [data-qg-close] { display: none; }
+/* 下の「メインコアでは出さない」規則より強くするのは、一覧ではメインコアの欄を hidden にせず、CSS で隠しているため */
+[data-qg-multi]:not([data-play]) .qg-panel .qg-panel-foot [data-qg-answer] { display: inline-flex; }
+/* 採点の結果。不正解を赤で示さないのは、間違いを責める色にしないため（quiz.css の .quiz-mark と同じ） */
+.qg-explain[data-tone='miss'] .qg-explain-badge { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--text); }
+.qg-explain[data-tone='miss'] .qg-explain-badge > .icon { display: none; }
+.qg-explain-tally { margin: 0; color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.qg-explain-title[hidden], .qg-explain-tally[hidden] { display: none; }
+
 /* 視点の真ん中の照準。端末に手が届くと、輪に変わる */
 [data-play]:not([data-qg-paused], [data-qg-open], [data-qg-explaining]) .qg-aim { position: absolute; z-index: 2; top: 50%; left: 50%; display: block; width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--qg-ink) 80%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--qg-night) 55%, transparent); translate: -50% -50%; pointer-events: none; transition: width 0.12s, height 0.12s, background 0.12s; }
 [data-play][data-qg-aim] .qg-aim { width: 22px; height: 22px; background: transparent; box-shadow: 0 0 0 2px var(--qg-glow), 0 0 0 4px color-mix(in srgb, var(--qg-night) 55%, transparent); }
@@ -94,7 +126,7 @@
 
 /* まちがえたあとに正解したときの解説（client.ts の qgCheck が開く）。端末より上、メニューより上に重ねる */
 
-/* タッチ端末のスティックと「つかう」 */
+/* タッチ端末のスティックと「つかう」「ジャンプ」 */
 @media (hover: none), (pointer: coarse) {
   [data-play] .qg-pad { display: block; }
   /* 照準とキーの案内を出さないのは、タッチでは「つかう」のボタンを押すので、真ん中の印とキーの名前が何も指さないため */
@@ -103,6 +135,9 @@
 [data-play]:is([data-qg-open], [data-qg-paused], [data-qg-explaining]) .qg-pad { display: none; }
 .qg-stick { position: absolute; z-index: 2; bottom: 28px; left: 28px; display: grid; place-items: center; width: 120px; height: 120px; border-radius: 50%; background: color-mix(in srgb, var(--qg-night) 55%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--qg-glow) 40%, transparent); touch-action: none; }
 .qg-stick-knob { width: 52px; height: 52px; border-radius: 50%; background: color-mix(in srgb, var(--qg-ink) 85%, transparent); pointer-events: none; }
+/* 「つかう」の上ではなく左に置くのは、狭い画面では、上に地図があるため。「つかう」より小さく暗くするのは、問題をひらくボタンを目立たせるため */
+.qg-pad-jump { position: absolute; z-index: 2; right: 138px; bottom: 34px; width: 72px; height: 72px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--qg-night) 55%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--qg-glow) 40%, transparent); color: var(--qg-ink); font: 800 var(--fs-xs) var(--font); touch-action: none; }
+.qg-pad-jump:active { scale: 0.94; }
 .qg-pad-btn { position: absolute; z-index: 2; right: 28px; bottom: 44px; width: 96px; height: 96px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--qg-glow) 88%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--qg-night) 55%, transparent); color: var(--qg-night); font: 800 var(--fs-md) var(--font); touch-action: none; }
 
 /* 端末の画面: 問題の欄を、画面の真ん中に重ねて開く。3D の端末の前にカメラが寄ってから出るので、端末の画面をのぞきこんだように見える */
@@ -208,11 +243,15 @@
 @media (max-width: 1100px) {
   /* 左上のボタンと重ならないように、案内を下の段へ移す */
   [data-play] .qg-quest { top: 60px; left: 16px; max-width: calc(100% - 32px); border-radius: var(--radius); font-size: var(--fs-sm); text-align: left; translate: none; }
+  /* マルチプレイの進み具合を、左上のボタンの下の段へ移し、案内はその下へ */
+  [data-play] > .qg-live { top: 60px; left: 16px; translate: none; }
+  [data-play][data-qg-multi] .qg-quest { top: 108px; }
 }
 @media (max-width: 640px) {
   .qg-world[data-qg-world='take'] { height: 380px; }
   .qg-start-title { font-size: var(--fs-xl); }
   [data-play] .qg-hud { gap: 6px; flex-wrap: wrap; }
+  [data-play] .qg-map { top: auto; right: 12px; bottom: 156px; width: 104px; height: 104px; }
   [data-play][data-qg-open] > .qg-panel { width: calc(100% - 16px); max-height: calc(100% - 20px); }
   [data-play] .qg-panel-foot > .btn { min-width: 0; flex: 1; }
 }

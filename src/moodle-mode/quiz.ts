@@ -1,11 +1,15 @@
+import type { Server as HttpServer } from 'node:http'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { intParam } from '../lib/http'
-import { QUIZ_KIND, isQuizPassed, quizSettingsOf } from '../features/quiz/quiz'
+import type { PlayRoom } from '../features/quiz/play'
+import { attachPlaySocket } from '../features/quiz/play-server'
+import { QUIZ_KIND, isMultiQuiz, isQuizPassed, quizSettingsOf } from '../features/quiz/quiz'
 import type { QuizStore } from '../features/quiz/quiz-store'
 import type { QuizBackend } from '../features/quiz/handlers'
-import type { MoodleEnv } from './auth'
-import { loadCourse, outlineOf } from './data'
+import { sessionFromCookieHeader, type MoodleEnv } from './auth'
+import { isAccessDenied, isNotFound, isTokenError } from './client'
+import { loadCourse, loadCourseAs, outlineOf, type LoadedCourse } from './data'
 import { db } from './db'
 import { quizAttempts, users } from './schema'
 
@@ -78,6 +82,10 @@ export function quizStore(key: string): QuizStore {
   }
 }
 
+/** コースを開いた人が開ける、小テストのアイテム */
+const quizItemOf = (loaded: LoadedCourse, itemId: number) =>
+  outlineOf(loaded).find((it) => it.id === itemId && !it.locked && it.extra?.type === QUIZ_KIND)
+
 /** Moodle モード: 設定を extra_items に、受験の記録を moodle-mode.db に置き、権限を Moodle のコースから確かめる */
 export const quizBackend: QuizBackend = {
   async resolve(c) {
@@ -86,7 +94,7 @@ export const quizBackend: QuizBackend = {
     if (!courseId || !itemId) return null
     // このアプリのルートに組み込んで呼ばれるので、Context は Moodle モードのもの（トークンを持つ）
     const loaded = await loadCourse(c as Context<MoodleEnv>, courseId)
-    const item = outlineOf(loaded).find((it) => it.id === itemId && !it.locked && it.extra?.type === QUIZ_KIND)
+    const item = quizItemOf(loaded, itemId)
     if (!item?.extraKey || !item.extra) return null
     return {
       access: loaded.access,
@@ -96,3 +104,21 @@ export const quizBackend: QuizBackend = {
     }
   },
 }
+
+/** マルチプレイの小テストを開ける人か、Moodle のコースから確かめる。Moodle に接続できないときなどは例外のまま投げる */
+async function authorize(cookie: string | undefined, { courseId, itemId }: PlayRoom) {
+  const found = await sessionFromCookieHeader(cookie)
+  if (!found) return null
+  let loaded: LoadedCourse
+  try {
+    loaded = await loadCourseAs({ token: found.token, userId: found.user.id }, courseId)
+  } catch (e) {
+    if (isNotFound(e) || isTokenError(e) || isAccessDenied(e)) return null
+    throw e
+  }
+  const item = quizItemOf(loaded, itemId)
+  if (!item?.extra || !isMultiQuiz(quizSettingsOf(item.extra.data))) return null
+  return { id: found.user.id, name: found.user.name, host: loaded.access.canManage }
+}
+
+export const attach = (httpServer: HttpServer) => attachPlaySocket(httpServer, { authorize })

@@ -20,14 +20,10 @@ import {
   type WebGLRenderer,
 } from 'three'
 import { $$ } from '../../client/dom'
+import { playLinks } from './play-link'
+import { createCrew } from './world-crew'
+import { BODY, HALL, HOP, createLayout, inside, worldOf, yawOf, type Spot } from './world-layout'
 import {
-  BULK,
-  DOORWAY,
-  HALF,
-  HALL,
-  LAMPS,
-  SPAN,
-  createEndcap,
   createEnvironment,
   createHall,
   createKit,
@@ -41,6 +37,7 @@ import {
   slideDoors,
   standBefore,
   type Hall,
+  type Lamp,
   type LockState,
   type Sector,
   type Solid,
@@ -66,9 +63,8 @@ export type View = {
 
 export const coarse = matchMedia('(hover: none), (pointer: coarse)')
 
-/** 目の高さ・体の半径・歩く速さ・走る速さ（m、m/秒） */
+/** 目の高さ・歩く速さ・走る速さ（m、m/秒） */
 const EYE = 1.62
-const BODY = 0.34
 const WALK = 3.4
 const RUN = 5.6
 const TURN = 2
@@ -88,7 +84,24 @@ const OPENING = 2.2
 /** 正解したあと、開いていく扉を見るために立つ場所（ゲートの手前へ何 m か） */
 const WATCH = 4.6
 const DENIED = 1.8
+/** 扉が開くのを見せるために下がらせるのは、ゲートの正面からこの距離（m）までにいるときだけ */
+const WATCH_NEAR = 7
 const DUST = 150
+/** 実際に光らせる天井の明かりの数と、点けたり消したりするのにかける速さ（1 秒あたり） */
+const LAMP_POOL = 8
+const LAMP_FADE = 3
+/** 端末まで自動で歩く速さ（m/秒）と、道すじの点に着いたとみなす距離（m） */
+const GLIDE = 9
+const ARRIVE = 0.45
+/** 自分のいる場所を、ほかの人に知らせる間隔（秒）。動いていないときは、この何回かに 1 回だけ知らせる */
+const TELL = 0.1
+/** ジャンプを押してから、足が着くまで待つ時間（秒）と、着地でひざを曲げる深さ（m。落ちてきた速さ 1 m/s あたり） */
+const HOP_WAIT = 0.14
+const HOP_DIP = 0.02
+const TELL_STILL = 10
+/** 地図に入れる範囲（m）と、描き直す間隔（フレーム） */
+const MAP_SPAN = 64
+const MAP_EVERY = 4
 
 const MOVES: Partial<Record<string, [forward: number, strafe: number]>> = {
   KeyW: [1, 0],
@@ -136,19 +149,28 @@ const ease = (dt: number, speed: number) => 1 - Math.exp(-dt * speed)
 const smooth = (t: number) => t * t * (3 - 2 * t)
 const turnTo = (from: number, to: number, amount: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * amount
 
+/** 小テストごとに決まる数（間取りの種）。同じ小テストを開いた人どうしで、同じ間取りにするために使う */
+function seedOf(text: string) {
+  let hash = 2_166_136_261
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16_777_619)
+  return hash >>> 0
+}
+
 type Gate = {
   passed: boolean
   /** 扉の開き具合（0〜1） */
   open: number
   /** まちがえたあと、画面を赤くしておく残り時間（秒） */
   denied: number
+  /** 区画の形。近くにいる間だけ持つ */
   sector: Sector | null
   /** 端末の画面と扉の上の表示。近くにいる間だけ持つ */
   display: { paper: CanvasRenderingContext2D; screen: MeshStandardMaterial; sign: MeshStandardMaterial; shown: LockState } | null
 }
 
 /**
- * 解答の 3D のゲーム。宇宙ステーションの通路を歩き、ゲートごとの端末で問題に答えてロックを外しながら、いちばん奥のメインコアをめざす。
+ * 解答の 3D のゲーム。宇宙ステーションの通路と部屋を歩き、ゲートごとの端末で問題に答えてロックを外しながら、いちばん奥のメインコアをめざす。
+ * 間取りは world-layout.ts が小テストごとに決める。マルチプレイ（play-client.ts）では、全員が同じ間取りを歩き、ゲートは全員に同時に開く。
  * 問題に答える欄は、サーバーが描いた解答の欄（.qg-panel）を、端末の画面として重ねて使う。
  * 3D の中に答える仕掛けを作り直さないのは、出題の形式が 7 種類あり、日本語の入力や読み上げまで、解答の欄と同じにそろえるため
  */
@@ -174,23 +196,29 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   const camera = new PerspectiveCamera(64, 2, 0.06, 1400)
   camera.rotation.order = 'YXZ'
 
+  const layout = createLayout(count, seedOf(root.dataset.qgCheck ?? ''))
   const sectors = createSectors(kit)
-  const endcap = createEndcap(kit)
-  scene.add(endcap.group)
   const outside = createOutside(kit)
   scene.add(outside.group)
-  const hallZ = -count * SPAN
+  const crew = createCrew(scene, lite)
   let hall: Hall | null = null
+  let hallSolids: Solid[] = []
+  const hallLamps: Lamp[] = [-3.4, -HALL.depth + 3].map((z) => ({
+    ...worldOf(layout.hall, 0, z),
+    y: HALL.height - 1.2,
+    power: 34,
+    reach: 24,
+  }))
   let desk: { paper: CanvasRenderingContext2D; material: MeshStandardMaterial; opened: number } | null = null
   const gates: Gate[] = questions.map(() => ({ passed: false, open: 0, denied: 0, sector: null, display: null }))
 
   // 明かり。数を増やしたり減らしたりしないのは、three.js が明かりの数ごとに描画のプログラムを作り直し、そのたびに画面が止まるため。
-  // 天井の明かりは 3 区画分だけ持ち、いまいる区画とその前後へ移して使い回す
+  // 天井の明かりは決まった数だけ持ち、近くの照明へ移して使い回す
   scene.add(new HemisphereLight(0xa9bccd, 0x1a1512, 0.32))
-  const lamps = Array.from({ length: 6 }, () => {
+  const lamps = Array.from({ length: LAMP_POOL }, () => {
     const light = new PointLight(0xfff0dc, 0, 15, 1.8)
     scene.add(light)
-    return light
+    return { light, lamp: null as Lamp | null, level: 0 }
   })
   const gateLight = new PointLight(0xff2a1c, 0, 9, 1.8)
   const coreLight = new PointLight(0xff8a3c, 0, 22, 1.6)
@@ -235,18 +263,41 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   let onScreen = false
   /** 正解したあと、解説を読み終えるまで開いておく端末（ゲートの番号） */
   let hold = -1
-  /** 端末の前へ自動で歩いていく先 */
-  let glide: { eye: Vector3; yaw: number; pitch: number } | null = null
+  /** 端末の前へ自動で歩いていく先。route は、そこまでにたどる道すじ */
+  let glide: { eye: Vector3; yaw: number; pitch: number; route: Spot[] } | null = null
+  /** 開いている端末の画面 */
+  let facing: Mesh | null = null
   /** 正解したあと、開いていく扉を見せるために立たせる場所。自分で動かすか、扉が開ききったら、やめる */
-  let watch: { gate: Gate; z: number } | null = null
+  let watch: { gate: Gate; at: Spot; yaw: number } | null = null
   let flash: { text: string; left: number } | null = null
   let yaw = 0
   let pitch = 0
   let eye = EYE
   let stride = 0
   let pace = 0
+  /** 床から浮いている高さと、上がる速さ */
+  let lift = 0
+  let rise = 0
+  /** ジャンプを押してからの残り時間。着地の少し前に押しても跳べるように、すぐには捨てない */
+  let wish = 0
+  /** ジャンプした回数（ほかの人に知らせる） */
+  let hops = 0
   let usable = -1
-  const pos = new Vector3(0, 0, -1.8)
+  /** 手が届く端末の画面 */
+  let near: Mesh | null = null
+  /** いまいる区画。count は、メインコアの部屋 */
+  let at = 0
+  /** これまでに見えた、いちばん奥の区画（地図に描く範囲） */
+  let reached = 0
+  // マルチプレイ（play-client.ts が、進み具合を data-qg-phase と data-qg-n に書く）
+  const multi = root.hasAttribute('data-qg-multi')
+  const leading = root.hasAttribute('data-qg-host')
+  let phase = 'lobby'
+  let turn = -1
+  let told = 0
+  let still = 0
+  const last = { x: 0, z: 0, yaw: 0, busy: false, hops: 0 }
+  const pos = new Vector3()
   const speed = { x: 0, z: 0 }
   const keys = new Set<string>()
   const stick = { x: 0, z: 0 }
@@ -262,23 +313,34 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   const canvas = () => host.querySelector<HTMLElement>('.qg-world-canvas')
   const locked = () => !!document.pointerLockElement && document.pointerLockElement === canvas()
   const announce = (text: string) => (flash = { text, left: 3.2 })
-  const hint = () => (coarse.matches ? 'タップして こたえる' : 'E キー か クリックで こたえる')
+  const chart = host.querySelector<HTMLCanvasElement>('[data-qg-map]')
+  /** いま、n 番目のゲートの問題に答えられるか。マルチプレイでは、進行役がその問題を始めている間だけ */
+  const ready = (n: number) => !multi || (n < count && phase === 'question' && turn === n)
+  const waiting = () => (phase === 'lobby' ? 'スタートを待っています' : '次の問題を待っています')
+  const hint = (n: number) => (!ready(n) ? waiting() : coarse.matches ? 'タップして こたえる' : 'E キー か クリックで こたえる')
 
   /** まだロックを外していない、いちばん手前のゲート。すべて外していれば count（メインコアの制御盤） */
   const live = () => {
-    const at = gates.findIndex((gate) => !gate.passed)
-    return at < 0 ? count : at
+    const first = gates.findIndex((gate) => !gate.passed)
+    return first < 0 ? count : first
   }
-  /** いまいる区画。count は、メインコアの部屋 */
-  const here = () => clamp(Math.floor(-pos.z / SPAN), 0, count)
+
+  /** いまいる区画を、歩ける範囲から決め直す。ゲートの開口の中にいる間は、変えない */
+  function locate() {
+    for (const n of [at, at + 1, at - 1, at + 2, at - 2]) {
+      if (n === count ? inside(layout.hallWalk, pos.x, pos.z) : layout.stages[n]?.walk.some((rect) => inside(rect, pos.x, pos.z))) {
+        at = n
+        return
+      }
+    }
+  }
 
   // ---------------------------------------------------------------- 区画を出す・しまう
 
   function wake(n: number) {
     const gate = gates[n]
     if (!gate.sector) {
-      gate.sector = sectors.create(n)
-      gate.sector.group.position.z = -n * SPAN
+      gate.sector = sectors.create(layout.stages[n])
       scene.add(gate.sector.group)
       slideDoors(gate.sector, smooth(gate.open))
       for (const mesh of gate.sector.status) mesh.material = gate.passed ? kit.green : kit.red
@@ -288,11 +350,13 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       const screen = displayMaterial(paper)
       const sign = displayMaterial(drawSign(`GATE ${String(n + 1).padStart(2, '0')}`), 2.6)
       gate.display = { paper, screen, sign, shown: 'locked' }
-      gate.sector.screen.material = screen
+      for (const mesh of gate.sector.screens) if (mesh !== dimmed?.mesh) mesh.material = screen
+      if (dimmed && gate.sector.screens.includes(dimmed.mesh)) dimmed.material = screen
       gate.sector.sign.material = sign
       paint(n, true)
     }
     gate.sector.group.visible = true
+    reached = Math.max(reached, n)
   }
 
   function sleep(n: number) {
@@ -300,13 +364,25 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     if (gate.sector) gate.sector.group.visible = false
     if (!gate.display || !gate.sector) return
     // 画面の絵は 1 枚ずつ大きいので、離れた区画の分は手放す。50 問の小テストで、50 枚を持ち続けないようにするため
-    gate.sector.screen.material = sectors.blank
+    for (const mesh of gate.sector.screens) mesh.material = sectors.blank
+    if (dimmed && gate.sector.screens.includes(dimmed.mesh)) dimmed.material = sectors.blank
     gate.sector.sign.material = sectors.blank
     for (const material of [gate.display.screen, gate.display.sign]) {
       material.emissiveMap?.dispose()
       material.dispose()
     }
     gate.display = null
+  }
+
+  /** 遠く離れた区画の形を手放す。形は区画ごとに作るので、通りすぎた区画を持ち続けると、長い小テストでメモリが足りなくなるため */
+  function drop(n: number) {
+    const gate = gates[n]
+    if (!gate.sector) return
+    sleep(n)
+    if (dimmed && gate.sector.screens.includes(dimmed.mesh)) dimmed = null
+    scene.remove(gate.sector.group)
+    gate.sector.dispose()
+    gate.sector = null
   }
 
   function paint(n: number, force = false) {
@@ -320,7 +396,7 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       kind: stage.querySelector('.quiz-q-kind')?.textContent ?? '',
       prompt: stage.querySelector('.quiz-prompt')?.textContent ?? '',
       state,
-      hint: hint(),
+      hint: hint(n),
     })
     if (gate.display.screen.emissiveMap) gate.display.screen.emissiveMap.needsUpdate = true
   }
@@ -328,14 +404,18 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   function wakeHall() {
     if (!hall) {
       hall = createHall(kit, false)
-      hall.group.position.z = hallZ
+      hall.group.position.set(layout.hall.x, 0, layout.hall.z)
+      hall.group.rotation.y = yawOf(layout.hall.q)
       scene.add(hall.group)
+      hallSolids = hall.solids.map((solid) => ({ ...worldOf(layout.hall, solid.x, solid.z), r: solid.r }))
     }
     hall.group.visible = true
+    reached = count
     const opened = gates.filter((gate) => gate.passed).length
     if (!hall.screen || desk?.opened === opened) return
     const paper = desk?.paper ?? screenSheet()
-    drawDesk(paper, { opened, count, hint: opened < count ? 'すべてのゲートを解除しよう' : hint() })
+    const note = opened < count ? 'すべてのゲートを解除しよう' : multi ? '結果が出るのを待っています' : hint(count)
+    drawDesk(paper, { opened, count, hint: note })
     if (desk) {
       desk.opened = opened
       if (desk.material.emissiveMap) desk.material.emissiveMap.needsUpdate = true
@@ -371,6 +451,7 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   }
   const release = () => {
     keys.clear()
+    wish = 0
     stick.x = stick.z = 0
     if (knob) knob.style.translate = ''
   }
@@ -385,20 +466,61 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     }
   }
 
-  const screenOf = (n: number) => (n < count ? gates[n]?.sector?.screen : hall?.screen) ?? null
+  /** n 番目のゲートの端末のうち、いちばん近い画面（count なら、メインコアの制御盤） */
+  function screenOf(n: number) {
+    if (n >= count) return hall?.screen ?? null
+    let best: Mesh | null = null
+    let least = Infinity
+    for (const screen of gates[n]?.sector?.screens ?? []) {
+      const spot = standBefore(screen, 0).eye
+      const far = Math.hypot(spot.x - pos.x, spot.z - pos.z)
+      if (far >= least) continue
+      least = far
+      best = screen
+    }
+    return best
+  }
+
+  /** いまいる所から、n 番目のゲートの前（count なら、メインコアの部屋の入口）までの道すじ */
+  function routeTo(n: number, to: Vector3) {
+    if (at >= n && Math.hypot(to.x - pos.x, to.z - pos.z) < 5) return []
+    const route: Spot[] = []
+    const stage = layout.stages[at]
+    if (stage && at <= n) {
+      const far = (spot: Spot) => Math.hypot(spot.x - pos.x, spot.z - pos.z)
+      let from = 0
+      for (let i = 1; i < stage.path.length; i++) if (far(stage.path[i]) < far(stage.path[from])) from = i
+      // 寄り道の部屋にいるときは、分かれ道まで戻ってから進む
+      const spur = stage.spurs.find((other) => far(other.to) < far(stage.path[from]))
+      if (spur) from = spur.from
+      // いちばん近い点を通りすぎているなら、その次の点から
+      const next = stage.path[from + 1]
+      if (!spur && next) {
+        const first = stage.path[from]
+        if ((pos.x - first.x) * (next.x - first.x) + (pos.z - first.z) * (next.z - first.z) > 0) from++
+      }
+      route.push(...stage.path.slice(from))
+      for (let k = at + 1; k <= Math.min(n, count - 1); k++) route.push(...layout.stages[k].path)
+    }
+    if (n >= count && at < count) route.push(worldOf(layout.hall, 0, -1.6))
+    return route
+  }
 
   /** 端末の画面の前の、立つ場所。問題を画面に映すときは、画面が枠いっぱいになるまで寄り、映す問題の欄の大きさも決める */
-  function dock(screen: Mesh | null) {
+  function dock(screen: Mesh | null, n: number) {
     if (!screen) return null
-    if (!onScreen) return standBefore(screen, STAND)
-    const size = boxOf(screen).getSize(corner)
-    const view = 2 * Math.tan((camera.fov * Math.PI) / 360)
-    const away = Math.max(size.y / FILL / view, size.x / FILL / (view * camera.aspect))
-    // 寄ったときに、問題の欄が等倍で映る大きさにする。小さく作って引き伸ばすと、文字がにじむため
-    const scale = host.clientHeight / (away * view)
-    panel.style.width = `${Math.round(size.x * scale)}px`
-    panel.style.height = `${Math.round(size.y * scale)}px`
-    return standBefore(screen, away)
+    let away = STAND
+    if (onScreen) {
+      const size = boxOf(screen).getSize(corner)
+      const view = 2 * Math.tan((camera.fov * Math.PI) / 360)
+      away = Math.max(size.y / FILL / view, size.x / FILL / (view * camera.aspect))
+      // 寄ったときに、問題の欄が等倍で映る大きさにする。小さく作って引き伸ばすと、文字がにじむため
+      const scale = host.clientHeight / (away * view)
+      panel.style.width = `${Math.round(size.x * scale)}px`
+      panel.style.height = `${Math.round(size.y * scale)}px`
+    }
+    const stand = standBefore(screen, away)
+    return { ...stand, route: glide?.route ?? routeTo(n, stand.eye) }
   }
 
   /** 端末を開く・閉じる。n は開くゲート（count なら、メインコアの制御盤） */
@@ -410,8 +532,15 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       stages.forEach((stage, i) => (stage.hidden = i !== n))
       if (title) title.textContent = n < count ? `ゲート ${n + 1} ／ ロック端末` : 'メインコア ／ 制御盤'
       if (message) message.textContent = ''
-      glide = dock(screenOf(n))
-    } else glide = null
+      if (n < count) wake(n)
+      else wakeHall()
+      glide = null
+      facing = screenOf(n)
+      glide = dock(facing, n)
+    } else {
+      glide = null
+      facing = null
+    }
     if (open === value) return
     open = value
     root.toggleAttribute('data-qg-open', value)
@@ -431,9 +560,8 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   /** いま答えるゲートの端末（すべて外していれば、制御盤）を開く。離れていても、端末の前まで自動で歩く。マウスを使えない人も先へ進めるようにするため */
   function openLive() {
     const n = live()
-    if (n < count) wake(n)
-    else wakeHall()
-    setOpen(n)
+    if (ready(n)) setOpen(n)
+    else announce(multi && n >= count ? 'メインコアで、結果が出るのを待とう' : multi ? waitText() : '')
   }
 
   function setPlay(value: boolean) {
@@ -449,21 +577,52 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       setOpen(null)
       setPaused(false)
       letGo()
+      playLinks.get(root)?.away()
     }
   }
 
   /** 答え終えたゲートの先の区画に立たせる。途中でやめて、もう一度始めたときに、最初の区画から歩き直させないため */
   function start() {
     const n = live()
-    pos.set(0, 0, -n * SPAN - 1.9)
+    if (n === 0) {
+      // 出発する場所は、ドックの印からでたらめに選ぶ。マルチプレイで、全員が同じ所に重ならないようにするため
+      const spot = layout.spawns[Math.floor(Math.random() * layout.spawns.length)]
+      pos.set(spot.x, 0, spot.z)
+      yaw = yawOf(layout.heading)
+    } else {
+      const gate = layout.stages[n - 1].gate.at
+      const spot = worldOf(gate, (Math.random() - 0.5) * 1.2, -1.9)
+      pos.set(spot.x, 0, spot.z)
+      yaw = yawOf(gate.q)
+    }
+    at = n
     speed.x = speed.z = 0
-    yaw = pitch = 0
+    pitch = 0
     eye = EYE
+    lift = rise = wish = 0
     for (const gate of gates) gate.open = gate.passed ? 1 : 0
   }
 
+  const waitText = () =>
+    phase === 'lobby'
+      ? leading
+        ? 'みんながそろったら、スタートしよう'
+        : '先生がスタートするのを待っているよ'
+      : leading
+        ? '「次の問題」で、次のゲートの問題を始めよう'
+        : '先生が次の問題を始めるのを待っているよ'
+
   function sync() {
     dirty = false
+    const before = `${phase}:${turn}`
+    phase = root.dataset.qgPhase ?? 'lobby'
+    turn = Number(root.dataset.qgN ?? -1)
+    if (multi && before !== `${phase}:${turn}`) {
+      gates.forEach((_, n) => paint(n, true))
+      if (desk) desk.opened = -1
+      // 次の問題が始まったら、前の問題の端末を閉じる
+      if (phase === 'question' && open && shown !== turn) setOpen(null)
+    }
     gates.forEach((gate, n) => {
       const passed = questions[n].hasAttribute('data-qg-passed')
       if (passed === gate.passed) return
@@ -473,8 +632,11 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       paint(n)
       // 解説が出るときは、読み終えるまで端末を開いておく。解説も、端末の画面に映すため
       if (passed && playing) {
-        if (root.hasAttribute('data-qg-explaining')) hold = n
-        else unlocked(n)
+        if (root.hasAttribute('data-qg-explaining')) {
+          hold = n
+          // マルチプレイでは、端末を開いていない人にも結果を見せるので、端末の前まで連れていく
+          if (!open) setOpen(n)
+        } else unlocked(n)
       }
     })
     const opened = String(gates.filter((gate) => gate.passed).length)
@@ -500,14 +662,17 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   /** ロックを外したあと: 端末を閉じ、開いていく扉が見える所まで下がる */
   function unlocked(n: number) {
     setOpen(null)
-    watch = { gate: gates[n], z: -(n + 1) * SPAN + WATCH }
-    announce(`ゲート ${n + 1} のロックを解除した！`)
+    const gate = layout.stages[n].gate.at
+    const back = worldOf(gate, 0, WATCH)
+    // ゲートの前にいるときだけ。通りすぎたあとや、遠くにいるときに、壁を越えて引き寄せないため
+    if (at === n && Math.hypot(back.x - pos.x, back.z - pos.z) < WATCH_NEAR) watch = { gate: gates[n], at: back, yaw: yawOf(gate.q) }
+    announce(multi ? `ゲート ${n + 1} がひらいた！` : `ゲート ${n + 1} のロックを解除した！`)
   }
 
   // client.ts から直接呼ばせないのは、three.js を読み込む前の解答を、読み込んだあとで取りこぼさないため
   const watcher = new MutationObserver(() => (dirty = true))
   watcher.observe(panel, { subtree: true, attributes: true, attributeFilter: ['data-qg-passed'] })
-  watcher.observe(root, { attributes: true, attributeFilter: ['data-qg-explaining'] })
+  watcher.observe(root, { attributes: true, attributeFilter: ['data-qg-explaining', 'data-qg-phase', 'data-qg-n'] })
 
   const onClick = (e: Event) => {
     const target = e.target as Element
@@ -576,22 +741,34 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   // スティックの要素でだけ受け取らないのは、倒した指がスティックの外へはみ出すと、動きが届かなくなるため。
   // setPointerCapture を使わないのは、指を離したあとの pointerup が届かない端末で、歩き続けたままになるのを避けるため
   for (const type of STICK_EVENTS) addEventListener(type, onStick)
+  // click で受けないのは、指を離すまで跳ばず、押してから遅れて感じるため
+  const onJump = (e: PointerEvent) => {
+    if (!(e.target as Element).closest('[data-qg-jump]')) return
+    e.preventDefault()
+    wish = HOP_WAIT
+  }
+  host.addEventListener('pointerdown', onJump)
 
   // ---------------------------------------------------------------- 歩く
 
-  /** 手が届く端末（ゲートの番号。制御盤は count）。なければ -1 */
+  /** 手が届く端末（ゲートの番号。制御盤は count）。なければ -1。画面は near に覚える */
   function reachable() {
+    near = null
     const n = live()
-    if (n !== here()) return -1
-    const screen = n < count ? gates[n].sector?.screen : hall?.screen
-    if (!screen) return -1
-    const at = standBefore(screen, 0)
-    const dx = at.eye.x - pos.x
-    const dz = at.eye.z - pos.z
-    const far = Math.hypot(dx, dz)
-    // 背を向けているときは出さない。通りすぎたあとに、見えていない端末の案内が出続けるため
-    const facing = (-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / (far || 1)
-    return far < REACH && facing > 0.35 ? n : -1
+    if (n !== at || !ready(n)) return -1
+    let least = REACH
+    for (const screen of n < count ? (gates[n].sector?.screens ?? []) : hall?.screen ? [hall.screen] : []) {
+      const spot = standBefore(screen, 0).eye
+      const dx = spot.x - pos.x
+      const dz = spot.z - pos.z
+      const far = Math.hypot(dx, dz)
+      // 背を向けているときは出さない。通りすぎたあとに、見えていない端末の案内が出続けるため
+      const front = (-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / (far || 1)
+      if (far >= least || front <= 0.35) continue
+      least = far
+      near = screen
+    }
+    return near ? n : -1
   }
 
   function use() {
@@ -599,36 +776,34 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     if (usable >= 0) setOpen(usable)
   }
 
+  /** 体の真ん中が入れる場所か。いまいる区画とその前後の歩ける範囲と、開いているゲートの開口 */
+  function allowed(x: number, z: number) {
+    for (let n = Math.max(0, at - 1); n <= Math.min(count - 1, at + 1); n++) {
+      if (layout.stages[n].walk.some((rect) => inside(rect, x, z))) return true
+      if (gates[n].open > 0.86 && inside(layout.doors[n].rect, x, z)) return true
+    }
+    return at >= count - 1 && inside(layout.hallWalk, x, z)
+  }
+
   /** 壁・隔壁・閉じた扉・置き物にぶつからない位置へ直す。from は動く前の位置 */
   function settle(from: Vector3, to: Vector3) {
-    // いちばん近い隔壁。0 は出発する区画のうしろの壁、n はゲート n − 1
-    const wall = clamp(Math.round(-to.z / SPAN), 0, count)
-    const wallZ = -wall * SPAN
-    const off = to.z - wallZ
-    const gate = gates[wall - 1]
-    const passable = !!gate && gate.open > 0.86
-    const within = Math.abs(off) < BULK / 2 + BODY
-    if (within && (!passable || Math.abs(to.x) > DOORWAY - BODY)) {
-      // 開口の中にいたのなら横の壁で止め、手前にいたのなら隔壁の面で止める
-      if (passable && Math.abs(from.x) <= DOORWAY - BODY) to.x = clamp(to.x, -DOORWAY + BODY, DOORWAY - BODY)
-      else to.z = wallZ + (from.z >= wallZ ? 1 : -1) * (BULK / 2 + BODY)
+    // 壁はどれも東西か南北を向いているので、ぶつかったら、動ける向きにだけ動かす（壁に沿ってすべる）
+    if (!allowed(to.x, to.z)) {
+      if (allowed(to.x, from.z)) to.z = from.z
+      else if (allowed(from.x, to.z)) to.x = from.x
+      else to.copy(from)
     }
-    const inHall = to.z < hallZ - BULK / 2
-    const half = (inHall ? HALL.half : HALF) - 0.14 - BODY
-    if (!within || !passable) to.x = clamp(to.x, -half, half)
-    if (inHall) to.z = Math.max(to.z, hallZ - HALL.depth + BODY + 0.1)
-    const n = clamp(Math.floor(-to.z / SPAN), 0, count)
-    const solids: Solid[] = n < count ? (gates[n].sector?.solids ?? []) : (hall?.solids ?? [])
-    const baseZ = n < count ? -n * SPAN : hallZ
+    const solids = at < count ? (gates[at].sector?.solids ?? []) : hallSolids
     for (const solid of solids) {
       const dx = to.x - solid.x
-      const dz = to.z - (baseZ + solid.z)
+      const dz = to.z - solid.z
       const far = Math.hypot(dx, dz)
       const need = solid.r + BODY
       if (far >= need || far === 0) continue
       to.x = solid.x + (dx / far) * need
-      to.z = baseZ + solid.z + (dz / far) * need
+      to.z = solid.z + (dz / far) * need
     }
+    if (!allowed(to.x, to.z)) to.copy(from)
   }
 
   const next = new Vector3()
@@ -657,32 +832,62 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     settle(pos, next)
     const moved = Math.hypot(next.x - pos.x, next.z - pos.z)
     pos.copy(next)
-    pace += (Math.min(1, moved / dt / WALK || 0) - pace) * ease(dt, 8)
-    stride += moved * 1.75
+    // 浮いている間は、歩くゆれを止める
+    pace += ((lift > 0 ? 0 : Math.min(1, moved / dt / WALK || 0)) - pace) * ease(dt, 8)
+    if (lift === 0) stride += moved * 1.75
   }
 
-  /** 端末の前へ、通路の真ん中を通って歩いていく */
+  /** 跳んで、落ちる。端末を開いたあとも続けるのは、跳んでいる途中で開いたときに、宙に浮いたままにしないため */
+  function hop(dt: number, control: boolean) {
+    wish = control ? Math.max(0, wish - dt) : 0
+    if (wish > 0 && lift === 0) {
+      wish = 0
+      rise = HOP.speed
+      hops = (hops + 1) % 256
+    }
+    if (lift === 0 && rise === 0) return
+    lift += rise * dt
+    rise -= HOP.gravity * dt
+    if (lift > 0) return
+    eye += rise * HOP_DIP
+    lift = rise = 0
+  }
+
+  /** 端末の前へ、道すじをたどって歩いていく */
   function follow(dt: number, to: NonNullable<typeof glide>) {
+    const k = ease(dt, 6)
+    const spot = to.route[0]
+    if (spot) {
+      // 道すじの点へ向かう。壁を突き抜けないように、通路と部屋の真ん中を通る
+      const dx = spot.x - pos.x
+      const dz = spot.z - pos.z
+      const far = Math.hypot(dx, dz)
+      const step = Math.min(far, GLIDE * dt)
+      if (far > 0.001) {
+        pos.x += (dx / far) * step
+        pos.z += (dz / far) * step
+        yaw = turnTo(yaw, Math.atan2(-dx, -dz), k)
+      }
+      pitch += (0 - pitch) * k
+      eye += (EYE - eye) * k
+      pace += (1 - pace) * k
+      stride += step * 1.75
+      if (far < ARRIVE) to.route.shift()
+      return
+    }
+    const dx = to.eye.x - pos.x
     const dz = to.eye.z - pos.z
-    // 離れているうちは、先に通路の真ん中へ寄る。まっすぐ向かうと、扉の横の壁を突き抜けるため
-    const aimX = Math.abs(dz) > 3 ? 0 : to.eye.x
-    const aimZ = Math.abs(dz) > 3 ? to.eye.z + Math.sign(-dz) * 3 : to.eye.z
-    const dx = aimX - pos.x
-    const az = aimZ - pos.z
-    const far = Math.hypot(dx, az)
-    const step = Math.min(far, Math.max(far * ease(dt, 6), Math.min(far, 9 * dt)))
+    const far = Math.hypot(dx, dz)
+    const step = Math.min(far, Math.max(far * k, Math.min(far, GLIDE * dt)))
     if (far > 0.001) {
       pos.x += (dx / far) * step
-      pos.z += (az / far) * step
+      pos.z += (dz / far) * step
     }
-    const near = Math.abs(dz) <= 3
-    const k = ease(dt, 6)
-    yaw = turnTo(yaw, near ? to.yaw : Math.atan2(-dx, -az), k)
-    pitch += ((near ? to.pitch : 0) - pitch) * k
-    eye += ((near ? to.eye.y : EYE) - eye) * k
+    yaw = turnTo(yaw, to.yaw, k)
+    pitch += (to.pitch - pitch) * k
+    eye += (to.eye.y - eye) * k
     // 着いたら、ぴたりと止める。近づき続けると、映した問題の欄が毎フレームわずかに動いて、文字がにじむため
     if (
-      near &&
       far < 0.002 &&
       Math.abs(Math.sin(to.yaw - yaw)) < 0.0005 &&
       Math.abs(to.pitch - pitch) < 0.0005 &&
@@ -710,7 +915,7 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
 
   /** 問題の欄を、3D の端末の画面の四隅に合わせて射影する。離れているうちは薄くし、遠ければ隠す */
   function place() {
-    const screen = open && onScreen ? screenOf(shown) : null
+    const screen = open && onScreen ? facing : null
     dim(screen)
     if (!screen) {
       if (panel.style.transform) for (const name of ['transform', 'opacity', 'visibility']) panel.style.removeProperty(name)
@@ -740,57 +945,68 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     panel.style.transform = transform
   }
 
-  /** 開いていく扉が見えるように、端末の前から通路の真ん中へ下がって、ゲートのほうを向く */
-  function regard(dt: number, z: number) {
+  /** 開いていく扉が見えるように、端末の前からゲートの正面へ下がって、ゲートのほうを向く */
+  function regard(dt: number, to: NonNullable<typeof watch>) {
     const k = ease(dt, 3.2)
-    pos.x += (0 - pos.x) * k
-    pos.z += (z - pos.z) * k
-    yaw = turnTo(yaw, 0, k)
+    pos.x += (to.at.x - pos.x) * k
+    pos.z += (to.at.z - pos.z) * k
+    yaw = turnTo(yaw, to.yaw, k)
     pitch += (0 - pitch) * k
   }
 
   // ---------------------------------------------------------------- 毎フレーム
 
+  const visible = (n: number) => (n >= count ? !!hall?.group.visible : !!gates[n]?.sector?.group.visible)
+  const nearby: Lamp[] = []
+
   function light(time: number, dt: number, c: number) {
-    for (let j = -1; j <= 1; j++) {
-      const n = c + j
-      const pool = (((n % 3) + 3) % 3) * 2
-      const [a, b] = [lamps[pool], lamps[pool + 1]]
-      if (n === count) {
-        a.position.set(0, HALL.height - 1.2, hallZ - 3.4)
-        b.position.set(0, HALL.height - 1.2, hallZ - HALL.depth + 3)
-        a.intensity = b.intensity = 34
-        a.distance = b.distance = 24
-      } else {
-        const lit = n >= 0 && n < count
-        a.position.set(0, 3.02, -n * SPAN + LAMPS[0])
-        b.position.set(0, 3.02, -n * SPAN + LAMPS[2])
-        a.intensity = b.intensity = lit ? 20 : 0
-        a.distance = b.distance = 15
-      }
+    // 見えている区画の照明のうち、近いものから順に、実際の明かりを割り当てる
+    nearby.length = 0
+    gates.forEach((gate, n) => {
+      if (gate.sector && visible(n)) nearby.push(...gate.sector.lamps)
+    })
+    if (visible(count)) nearby.push(...hallLamps)
+    const far = (lamp: Lamp) => (lamp.x - pos.x) ** 2 + (lamp.z - pos.z) ** 2
+    nearby.sort((a, b) => far(a) - far(b))
+    nearby.length = Math.min(nearby.length, LAMP_POOL)
+    for (const slot of lamps) {
+      // 急に点けたり消したりしないのは、離れた照明へ移すときに、壁の明るさが飛んで見えるため
+      const wanted = !!slot.lamp && nearby.includes(slot.lamp)
+      slot.level = clamp(slot.level + (wanted ? dt : -dt) * LAMP_FADE, 0, 1)
+      if (!wanted && slot.level === 0) slot.lamp = null
     }
-    const gate = gates[Math.min(c, count - 1)]
-    const gateZ = -(Math.min(c, count - 1) + 1) * SPAN
+    for (const lamp of nearby) {
+      if (lamps.some((slot) => slot.lamp === lamp)) continue
+      const slot = lamps.find((other) => !other.lamp)
+      if (!slot) break
+      slot.lamp = lamp
+      slot.light.position.set(lamp.x, lamp.y, lamp.z)
+      slot.light.distance = lamp.reach
+    }
+    for (const slot of lamps) slot.light.intensity = slot.lamp ? slot.lamp.power * smooth(slot.level) : 0
+
+    const n = Math.min(c, count - 1)
+    const gate = gates[n]
+    const place = layout.stages[n].gate.at
     // まちがえたときは、赤い明かりを点滅させる
     const alarm = gate.denied > 0 ? 0.5 + 0.5 * Math.sin(time * 22) : 0
-    gateLight.position.set(0, 2.5, gateZ + (c >= count ? -1.3 : 1.3))
+    const glowAt = worldOf(place, 0, c >= count ? -1.3 : 1.3)
+    gateLight.position.set(glowAt.x, 2.5, glowAt.z)
     gateLight.color.lerp(gate.passed ? GREEN : RED, ease(dt, 5))
     gateLight.intensity = 7 + alarm * 16
     kit.red.emissiveIntensity = 3.4 + alarm * 5
-    if (c >= count) {
-      spot.position.set(1.6, HALL.height - 0.6, hallZ + HALL.desk + 3.4)
-      spot.target.position.set(0, 0.9, hallZ + HALL.desk)
-      spot.intensity = 90
-      spot.distance = 16
-    } else {
-      spot.position.set(-0.9, 3.2, gateZ + 3.9)
-      spot.target.position.set(0.9, 0.7, gateZ + 0.5)
-      spot.intensity = 70
-      spot.distance = 13
-    }
+    const [from, to] =
+      c >= count
+        ? [worldOf(layout.hall, 1.6, HALL.desk + 3.4), worldOf(layout.hall, 0, HALL.desk)]
+        : [worldOf(place, -0.9, 3.9), worldOf(place, 0.9, 0.5)]
+    spot.position.set(from.x, c >= count ? HALL.height - 0.6 : 3.2, from.z)
+    spot.target.position.set(to.x, c >= count ? 0.9 : 0.7, to.z)
+    spot.intensity = c >= count ? 90 : 70
+    spot.distance = c >= count ? 16 : 13
     // メインコアは止まっているので、弱く明滅させるだけにする。明るく回るのは、こたえあわせのあとの結果の画面
     const pulse = 0.6 + 0.4 * Math.sin(time * 1.7) ** 2
-    coreLight.position.set(0, 2.9, hallZ + HALL.core)
+    const core = worldOf(layout.hall, 0, HALL.core)
+    coreLight.position.set(core.x, 2.9, core.z)
     coreLight.intensity = c >= count - 1 ? 24 * pulse : 0
     if (hall) {
       hall.plasma.emissive.setHex(0xff7a2e)
@@ -804,19 +1020,41 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       // 扉の向こうの区画は、扉が開きはじめるまで出さない。見えないものを描かないため
       const ahead = n === c + 1 && (gates[c]?.open ?? 0) > 0
       if (n === c || ahead || (n >= c - 2 && n < c)) wake(n)
+      else if (n < c - 3 || n > c + 2) drop(n)
       else sleep(n)
     })
     if (c >= count || (c === count - 1 && gates[count - 1].open > 0)) wakeHall()
     else if (hall) hall.group.visible = false
-    // 窓の外の星と惑星は、いちばん近い窓のある区画（区画の種類は 3 つで一巡し、2 つ目が窓）か、メインコアの奥の窓に合わせて置く
-    if (c >= count - 1 && hall?.group.visible) {
-      outside.group.rotation.y = -Math.PI / 2
-      outside.group.position.set(0, 0, hallZ - HALL.depth)
-    } else {
-      const window = clamp(Math.round((c - 1) / 3) * 3 + 1, 1, Math.max(1, count - 1))
-      outside.group.rotation.y = 0
-      outside.group.position.set(0, 0, -window * SPAN - 8.7)
+    // 端末で答えている間に、次の区画の形を作っておく。扉が開く瞬間に作ると、そこで画面が止まるため
+    const coming = gates[c + 1]
+    if (open && coming && !coming.sector) {
+      coming.sector = sectors.create(layout.stages[c + 1])
+      coming.sector.group.visible = false
+      scene.add(coming.sector.group)
+      for (const mesh of coming.sector.status) mesh.material = coming.passed ? kit.green : kit.red
     }
+    outside.group.position.set(camera.position.x, 0, camera.position.z)
+  }
+
+  /** いま何をすればよいかの案内 */
+  function questText(n: number) {
+    if (multi && phase === 'lobby') return waitText()
+    if (multi && phase === 'question' && turn < count) {
+      if (leading) return `ゲート ${turn + 1} の問題に、みんなが答えているよ`
+      if (questions[turn].hasAttribute('data-qg-sent')) return 'こたえを送ったよ。時間になるまでは、変えて送り直せるよ'
+      return `ゲート ${turn + 1} の端末で、時間内に答えよう`
+    }
+    if (n === count) {
+      if (at !== count) return 'すべてのゲートがひらいた。奥のメインコアへ進もう'
+      return multi
+        ? leading
+          ? '「結果を出す」で、みんなの結果を出そう'
+          : '先生が結果を出すのを待っているよ'
+        : 'メインコアの制御盤で、こたえあわせをしよう'
+    }
+    if (n > 0 && at < n && gates[n - 1].open > 0.5)
+      return multi ? `ゲートがひらいた。ゲート ${n + 1} の前へ進もう` : 'ゲートがひらいた。先へ進もう'
+    return multi ? waitText() : `ゲート ${n + 1} の端末で問題に答えて、ロックを解除しよう`
   }
 
   function hud(dt: number, control: boolean) {
@@ -832,29 +1070,82 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       flash.left -= dt
       if (flash.left <= 0) flash = null
     }
-    const passedBehind = n > 0 && here() < n && gates[n - 1].open > 0.5
-    const text =
-      flash?.text ??
-      (n === count
-        ? here() === count
-          ? 'メインコアの制御盤で、こたえあわせをしよう'
-          : 'すべてのゲートがひらいた。奥のメインコアへ進もう'
-        : passedBehind
-          ? 'ゲートがひらいた。先へ進もう'
-          : `ゲート ${n + 1} の端末で問題に答えて、ロックを解除しよう`)
+    const text = flash?.text || questText(n)
     if (quest && quest.textContent !== text) quest.textContent = text
   }
 
+  /** 自分のいる場所を、ほかの人に知らせる。動いていない間は、ときどきだけ送る */
+  function tell(dt: number) {
+    const link = playLinks.get(root)
+    told += dt
+    if (!link || !playing || told < TELL) return
+    told = 0
+    const moved =
+      Math.abs(pos.x - last.x) + Math.abs(pos.z - last.z) > 0.01 ||
+      Math.abs(yaw - last.yaw) > 0.01 ||
+      open !== last.busy ||
+      hops !== last.hops
+    still = moved ? 0 : still + 1
+    if (!moved && still % TELL_STILL) return
+    last.x = pos.x
+    last.z = pos.z
+    last.yaw = yaw
+    last.busy = open
+    last.hops = hops
+    link.move(pos.x, pos.z, yaw, at, open, hops)
+  }
+
+  /** 右上の地図。自分を真ん中に、向いているほうを上にして、これまでに見えた区画と、ほかの人を描く */
+  function draw() {
+    const paper = chart?.getContext('2d')
+    if (!chart || !paper || !chart.clientWidth) return
+    const size = chart.clientWidth
+    const ratio = Math.min(2, devicePixelRatio)
+    if (chart.width !== Math.round(size * ratio)) chart.width = chart.height = Math.round(size * ratio)
+    const scale = size / MAP_SPAN
+    paper.setTransform(ratio, 0, 0, ratio, 0, 0)
+    paper.clearRect(0, 0, size, size)
+    paper.translate(size / 2, size / 2)
+    paper.rotate(yaw)
+    paper.scale(scale, scale)
+    paper.translate(-pos.x, -pos.z)
+    paper.fillStyle = 'rgb(88 214 238 / 0.3)'
+    const floors = layout.stages.slice(0, reached + 1).flatMap((stage) => stage.floor)
+    for (const rect of reached >= count ? [...floors, layout.hallFloor] : floors)
+      paper.fillRect(rect.x0, rect.z0, rect.x1 - rect.x0, rect.z1 - rect.z0)
+    layout.doors.forEach(({ rect, gate }) => {
+      if (gate > reached) return
+      paper.fillStyle = gates[gate].passed ? '#4dff8f' : '#ff5546'
+      paper.fillRect(rect.x0 - 0.9, rect.z0 - 0.3, rect.x1 - rect.x0 + 1.8, rect.z1 - rect.z0 + 0.6)
+    })
+    for (const mate of playLinks.get(root)?.mates() ?? []) {
+      if (!mate.at || mate.at.stage > reached) continue
+      paper.fillStyle = mate.host ? '#ffe9a8' : '#eaf8fc'
+      paper.beginPath()
+      paper.arc(mate.at.x, mate.at.z, 1.1, 0, Math.PI * 2)
+      paper.fill()
+    }
+    paper.setTransform(ratio, 0, 0, ratio, 0, 0)
+    paper.fillStyle = '#ffb347'
+    paper.beginPath()
+    paper.moveTo(size / 2, size / 2 - 7)
+    paper.lineTo(size / 2 + 5, size / 2 + 5)
+    paper.lineTo(size / 2 - 5, size / 2 + 5)
+    paper.closePath()
+    paper.fill()
+  }
+  let frames = 0
+
   function drift(time: number) {
     for (let i = 0; i < DUST; i++) {
-      const at = i * 3
+      const k = i * 3
       // カメラのまわりの箱の中を、ゆっくり流れ続けるようにする。箱から出た粒は、反対側から入り直す
-      const x = (dustSeed[at] * 6 + time * 0.03 * (dustSeed[at + 1] - 0.5)) % 6
-      const y = (dustSeed[at + 1] * 3 + time * 0.02 * (dustSeed[at + 2] - 0.3)) % 3
-      const z = dustSeed[at + 2] * 12 + time * 0.04 * (dustSeed[at] - 0.5)
-      dustAt[at] = ((x + 6) % 6) - 3
-      dustAt[at + 1] = ((y + 3) % 3) + 0.2
-      dustAt[at + 2] = camera.position.z + ((((z - camera.position.z) % 12) + 12) % 12) - 6
+      const x = dustSeed[k] * 10 + time * 0.03 * (dustSeed[k + 1] - 0.5)
+      const y = (dustSeed[k + 1] * 3 + time * 0.02 * (dustSeed[k + 2] - 0.3)) % 3
+      const z = dustSeed[k + 2] * 10 + time * 0.04 * (dustSeed[k] - 0.5)
+      dustAt[k] = camera.position.x + ((((x - camera.position.x) % 10) + 10) % 10) - 5
+      dustAt[k + 1] = ((y + 3) % 3) + 0.2
+      dustAt[k + 2] = camera.position.z + ((((z - camera.position.z) % 10) + 10) % 10) - 5
     }
     dustGeometry.attributes.position.needsUpdate = true
   }
@@ -871,11 +1162,13 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       if (watch && (watch.gate.open >= 1 || (control && (keys.size > 0 || stick.x !== 0 || stick.z !== 0)))) watch = null
       if (open && glide) follow(dt, glide)
       else {
-        if (watch) regard(dt, watch.z)
+        if (watch) regard(dt, watch)
         walk(dt, control)
         eye += (EYE - eye) * ease(dt, 6)
       }
-      const c = here()
+      hop(dt, control)
+      locate()
+      const c = at
       showSectors(c)
       gates.forEach((gate, n) => {
         if (gate.denied > 0) {
@@ -893,10 +1186,13 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       // はじめる前は、通路の奥のゲートを眺めるように、ゆっくり首を振る
       const idle = playing ? 0 : 1
       const bob = Math.sin(stride * 2) * 0.028 * pace
-      camera.position.set(pos.x + Math.cos(stride) * 0.018 * pace, eye + bob + idle * Math.sin(time * 0.6) * 0.02, pos.z)
+      camera.position.set(pos.x + Math.cos(stride) * 0.018 * pace, eye + lift + bob + idle * Math.sin(time * 0.6) * 0.02, pos.z)
       camera.rotation.set(pitch + idle * Math.sin(time * 0.23) * 0.02, yaw + idle * Math.sin(time * 0.17) * 0.07, 0)
       place()
       drift(time)
+      tell(dt)
+      crew.update(playing ? (playLinks.get(root)?.mates() ?? []) : [], dt, time, visible, pos)
+      if (playing && frames++ % MAP_EVERY === 0) draw()
     },
     frame(aspect) {
       // 縦長の画面では、左右が狭くなって端末が見切れるので、画角を広げる
@@ -904,7 +1200,7 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       onScreen = aspect >= WIDE
       root.toggleAttribute('data-qg-onscreen', onScreen)
       if (!onScreen) for (const name of ['width', 'height']) panel.style.removeProperty(name)
-      if (open) glide = dock(screenOf(shown))
+      if (open) glide = dock(facing, shown)
     },
     tap(touch) {
       if (!playing || paused || open || explaining) return
@@ -936,6 +1232,15 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
         if (down) openLive()
         return true
       }
+      if (code === 'Space') {
+        if (down) wish = HOP_WAIT
+        return true
+      }
+      // 進行役は、歩いている間はマウスでボタンを押せないので、キーでも進められるようにする
+      if (code === 'KeyG' && leading) {
+        if (down) root.querySelector<HTMLButtonElement>('[data-qg-go]:not([hidden])')?.click()
+        return true
+      }
       if (!MOVES[code] && !TURNS[code] && code !== 'ShiftLeft' && code !== 'ShiftRight') return false
       if (down) keys.add(code)
       else keys.delete(code)
@@ -949,15 +1254,17 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       panel.removeEventListener('input', onInput)
       document.removeEventListener('pointerlockchange', onLock)
       for (const type of STICK_EVENTS) removeEventListener(type, onStick)
+      host.removeEventListener('pointerdown', onJump)
       letGo()
       for (const name of ['data-play', 'data-qg-paused', 'data-qg-open', 'data-qg-aim', 'data-qg-onscreen']) root.removeAttribute(name)
       panel.removeAttribute('style')
       stages.forEach((stage) => (stage.hidden = false))
-      gates.forEach((_, n) => sleep(n))
+      playLinks.get(root)?.away()
+      gates.forEach((_, n) => drop(n))
       desk?.material.emissiveMap?.dispose()
       desk?.material.dispose()
+      crew.dispose()
       sectors.dispose()
-      endcap.dispose()
       outside.dispose()
       hall?.dispose()
       dustGeometry.dispose()

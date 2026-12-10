@@ -62,6 +62,7 @@ import type { CourseAccess } from '../lib/courses'
 import { readConstraints, type FieldErrors, type FormName } from '../lib/forms'
 import {
   DEFAULT_PASS_PERCENT,
+  DEFAULT_TIME_LIMIT,
   QUIZ_KIND,
   isQuizLook,
   quizFormRows,
@@ -595,6 +596,8 @@ const QuizKindFields: ExtraKind['Fields'] = ({ values, errors, idPrefix }) => {
         passPercent={typeof values.pass_percent === 'string' ? values.pass_percent : String(saved.passPercent)}
         showAnswers={typeof values.show_answers === 'string' ? (values.show_answers === '0' ? 0 : 1) : saved.showAnswers}
         look={saved.look}
+        multi={saved.multi}
+        timeLimit={saved.timeLimit}
         errors={errors}
         idPrefix={idPrefix}
       />
@@ -608,8 +611,10 @@ function useQuizView(item: MItem, access: CourseAccess): QuizView | null {
   if (!item.extraKey || !item.extra) return null
   return quizViewOf(quizStore(item.extraKey), quizSettingsOf(item.extra.data), {
     itemUrl: `/courses/${access.course.id}/items/${item.id}`,
+    room: { courseId: access.course.id, itemId: item.id },
     userId: c.var.user!.id,
     student: access.role === 'student',
+    host: access.canManage,
     retake: c.req.query('retake') === '1',
   })
 }
@@ -631,6 +636,8 @@ const quiz: ExtraKind = {
       passPercent: edited && typeof values.pass_percent === 'number' ? values.pass_percent : DEFAULT_PASS_PERCENT,
       showAnswers: edited && values.show_answers === 0 ? 0 : 1,
       look: edited && isQuizLook(values.look) ? values.look : 'plain',
+      multi: edited && values.multi === 1 ? 1 : 0,
+      timeLimit: edited && typeof values.time_limit === 'number' ? values.time_limit : DEFAULT_TIME_LIMIT,
     }
   },
   Fields: QuizKindFields,

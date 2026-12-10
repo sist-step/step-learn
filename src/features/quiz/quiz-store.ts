@@ -1,6 +1,8 @@
 // 通常モードと Moodle モードの両方が読み込むので、DB を開くモジュールを import しない
+import { playRoomKey, type PlayRoom } from './play'
 import {
   bestScore,
+  isMultiQuiz,
   reviewQuiz,
   takeQuestions,
   type QuizAnswerRecord,
@@ -53,6 +55,8 @@ export type QuizView = {
   questions: QuizTakeQuestion[]
   passPercent: number
   look: QuizLook
+  /** マルチプレイで出すときの、部屋（features/quiz/play.ts の playRoomKey）・1 問の制限時間（秒）・見ている人が進行役（教師）か。1 人ずつ受けるなら null */
+  play: { room: string; timeLimit: number; host: boolean } | null
   /** 見ている学生の受験。学生でなければ null */
   mine: {
     count: number
@@ -66,11 +70,27 @@ export type QuizView = {
 
 export function quizViewOf(
   store: QuizStore,
-  { questions, passPercent, showAnswers, look }: QuizSettings,
-  { itemUrl, userId, student, retake }: { itemUrl: string; userId: number; student: boolean; retake: boolean },
+  settings: QuizSettings,
+  // room を itemUrl から読まないのは、コースの URL が名前（/courses/<名前>）のことがあり、ID が入っていないため
+  {
+    itemUrl,
+    room,
+    userId,
+    student,
+    host,
+    retake,
+  }: { itemUrl: string; room: PlayRoom; userId: number; student: boolean; host: boolean; retake: boolean },
 ): QuizView {
-  // 並べ替えの混ぜ方を学生とアイテムで変えるのは、隣の学生やほかのアイテムと同じ並びにしないため
-  const view = { base: `${itemUrl}/quiz`, itemUrl, questions: takeQuestions(questions, `${userId}:${itemUrl}`), passPercent, look }
+  const { questions, passPercent, showAnswers, look } = settings
+  const view = {
+    base: `${itemUrl}/quiz`,
+    itemUrl,
+    // 並べ替えの混ぜ方を学生とアイテムで変えるのは、隣の学生やほかのアイテムと同じ並びにしないため
+    questions: takeQuestions(questions, `${userId}:${itemUrl}`),
+    passPercent,
+    look,
+    play: isMultiQuiz(settings) ? { room: playRoomKey(room), timeLimit: settings.timeLimit, host } : null,
+  }
   if (!student) return { ...view, mine: null }
   const attempts = store.listOf(userId)
   const latest = store.latest(userId)

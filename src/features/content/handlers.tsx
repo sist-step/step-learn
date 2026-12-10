@@ -65,7 +65,7 @@ import { presentationStore } from '../presentation/presentation-items'
 import { getPublicationSettings, publicationViewOf, savePublicationSettings } from '../publication/publication-items'
 import { folderViewOf, saveFolderSettings } from '../folder/folder-items'
 import { HTML_PAGE_CSP, fileOpening } from '../../lib/preview'
-import { DEFAULT_PASS_PERCENT, MAX_QUIZ_JSON_LENGTH, isQuizLook, readQuizForm } from '../quiz/quiz'
+import { DEFAULT_PASS_PERCENT, DEFAULT_TIME_LIMIT, MAX_QUIZ_JSON_LENGTH, isQuizLook, isQuizTimeLimit, readQuizForm } from '../quiz/quiz'
 import { getQuizSettings, quizStore, saveQuizSettings } from '../quiz/quiz-items'
 import { quizViewOf } from '../quiz/quiz-store'
 import { MAX_SURVEY_JSON_LENGTH, readSurveyForm } from '../survey/survey'
@@ -120,8 +120,10 @@ const agentView = (c: Context<AppEnv>, access: CourseAccess, itemId: number) =>
 const quizView = (c: Context<AppEnv>, access: CourseAccess, itemId: number) =>
   quizViewOf(quizStore(access.course.id, itemId), getQuizSettings(itemId), {
     itemUrl: itemPath(access, itemId),
+    room: { courseId: access.course.id, itemId },
     userId: c.var.user!.id,
     student: access.role === 'student',
+    host: access.canManage,
     retake: c.req.query('retake') === '1',
   })
 
@@ -328,6 +330,11 @@ function quizLookField(form: Form) {
   return isQuizLook(look) ? look : 'plain'
 }
 
+function quizTimeLimitField(form: Form) {
+  const limit = field(form, 'time_limit', 4)
+  return isQuizTimeLimit(limit) ? Number(limit) : DEFAULT_TIME_LIMIT
+}
+
 function readItemInput(form: Form): ItemInput {
   return {
     title: field(form, 'title', 200),
@@ -364,6 +371,8 @@ function readItemInput(form: Form): ItemInput {
     passPercent: field(form, 'pass_percent', 5),
     showAnswers: field(form, 'show_answers', 1) === '0' ? 0 : 1,
     look: quizLookField(form),
+    multi: field(form, 'multi', 1) === '1' ? 1 : 0,
+    timeLimit: quizTimeLimitField(form),
     surveyQuestions: readSurveyForm(sourceField(form, 'survey_questions', MAX_SURVEY_JSON_LENGTH + 1)).rows,
     anonymous: field(form, 'anonymous', 1) === '1' ? 1 : 0,
     showResults: field(form, 'show_results', 1) === '1' ? 1 : 0,
@@ -589,6 +598,8 @@ export async function updateItem(c: Context<AppEnv>) {
       passPercent: input.pass_percent ?? DEFAULT_PASS_PERCENT,
       showAnswers: input.show_answers,
       look: input.look,
+      multi: input.multi,
+      timeLimit: input.time_limit,
     })
   if (item.type === 'publication')
     savePublicationSettings(iid, {

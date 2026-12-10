@@ -1357,6 +1357,19 @@ function initQuizWorlds() {
   quizWorld.then(({ mountQuizWorld }) => hosts.forEach(mountQuizWorld)).catch(() => hosts.forEach((host) => (host.dataset.flat = '')))
 }
 
+// --- マルチプレイの小テスト（features/quiz/components/quiz.tsx の GameTake）: サーバーの進み具合につなぐ
+// ここに直接 import しないのは、通信のライブラリを、マルチプレイではない画面でも毎回読み込むことになるため
+let quizPlay: Promise<typeof import('./features/quiz/play-client')> | null = null
+function initQuizPlays() {
+  void quizPlay?.then(({ releaseDetachedQuizPlays }) => releaseDetachedQuizPlays())
+  const games = $$<HTMLElement>('[data-quiz-game][data-qg-multi]')
+  if (!games.length) return
+  quizPlay ??= import('./features/quiz/play-client')
+  quizPlay
+    .then(({ mountQuizPlay }) => games.forEach(mountQuizPlay))
+    .catch(() => toast('みんなのステーションにつなげませんでした。読み込み直してください。', 'error'))
+}
+
 // --- PDF ビューアー（components/pdf.tsx の PdfStage）
 // ここに直接 import しないのは、pdf.js が大きく、PDF のない画面でも毎回読み込むことになるため
 let pdfViewer: Promise<typeof import('./pdf-viewer')> | null = null
@@ -2284,6 +2297,7 @@ function initContent() {
   initVideoPlayers()
   initPresentations()
   initQuizWorlds()
+  initQuizPlays()
   initCollabs()
   initMascots()
   initWalkers()

@@ -10,10 +10,12 @@ import {
   DoubleSide,
   ExtrudeGeometry,
   Group,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  MirroredRepeatWrapping,
   Object3D,
   Path,
   PlaneGeometry,
@@ -29,6 +31,7 @@ import {
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { BULK, DOORWAY, HALF, HALL, worldOf, yawOf, type Place, type Room, type Stage, type Tube, type Wall } from './world-layout'
 import {
   brushed,
   crate,
@@ -48,33 +51,19 @@ import {
   type Surface,
 } from './world-textures'
 
-// 宇宙ステーションの形。通路 1 区画（扉と端末つき）と、いちばん奥のメインコアの部屋を作る。長さの単位は m
+// 宇宙ステーションの形。間取り（world-layout.ts）のとおりに、通路・部屋・ゲートと、いちばん奥のメインコアの部屋を作る。長さの単位は m
 
 type Triple = [number, number, number]
 type Point = [number, number]
 type Paper = CanvasRenderingContext2D
 
-/** 通路の幅の半分・天井の高さ・壁が斜めに折れる高さ・平らな天井の幅の半分 */
-export const HALF = 2.8
+/** 通路の天井の高さ・壁が斜めに折れる高さ・平らな天井の幅の半分 */
 const HEIGHT = 3.4
 const EAVE = 2.5
 const ROOF = 2
-/** 1 区画の長さ（扉から扉まで）と、隔壁の厚み */
-export const SPAN = 18
-export const BULK = 0.7
-/** 扉の開口の幅の半分 */
-export const DOORWAY = 1.3
 const DOOR_WIDTH = 1.42
 const DOOR_HEIGHT = 2.84
 const DOOR_SLIDE = 1.3
-/** 天井の照明の位置（区画の入口からの z）。1 つ目と 3 つ目の下に、実際の明かりを置く */
-export const LAMPS = [-4.5, -8.7, -12.9] as const
-const RIBS = [-2.4, -6.6, -10.8, -15]
-/** 端末を置く場所（区画の入口から見た位置）と、向き */
-const TERMINAL: Triple = [1.95, 0, -SPAN + 1.85]
-const TERMINAL_TURN = -0.44
-/** メインコアの部屋の大きさと、コア・制御盤の位置（部屋の入口から見た z） */
-export const HALL = { half: 7, depth: 17, height: 7.6, core: -10.2, desk: -5 }
 
 const SIDES = [-1, 1] as const
 
@@ -112,6 +101,7 @@ type Kit = {
   stencil: Material
   space: Material
   planet: Material
+  moon: Material
   gold: Material
   dull: Material
   textures: Texture[]
@@ -174,6 +164,11 @@ export function createKit(): Kit {
   const plain = enamel(53)
   const steel = brushed(61)
   const box = crate(71)
+  // 星空は筒の内側に、左右を折り返しながら 2 回貼る。1 回だと横に伸び、折り返さないと継ぎ目に線が出るため
+  const sky = stars(149)
+  sky.wrapS = MirroredRepeatWrapping
+  sky.repeat.set(2, 1)
+  const globe = keep(planet(151))
   return {
     wall: solid(light, 0xffffff),
     dado: solid(dark, 0xffffff),
@@ -240,8 +235,9 @@ export function createKit(): Kit {
         paper.fillRect(24, 168, 880, 8)
       }),
     ),
-    space: new MeshBasicMaterial({ map: keep(stars(149)), fog: false }),
-    planet: new MeshBasicMaterial({ map: keep(planet(151)), transparent: true, fog: false }),
+    space: new MeshBasicMaterial({ map: keep(sky), fog: false, side: BackSide }),
+    planet: new MeshBasicMaterial({ map: globe, transparent: true, fog: false }),
+    moon: new MeshBasicMaterial({ map: globe, color: 0xcdb9a2, transparent: true, fog: false }),
     gold: new MeshStandardMaterial({
       color: 0xffc247,
       metalness: 1,
@@ -349,10 +345,10 @@ function outline<T extends Path>(points: Point[], into: T) {
   return into
 }
 
-/** 断面（x・y）を z の向きへ押し出した形。hole があれば、その形の穴をあける。z0 から奥（−z）へ depth だけ伸びる */
-function extrude(points: Point[], hole: Point[] | null, depth: number, z0: number, bevel = 0) {
+/** 断面（x・y）を z の向きへ押し出した形。holes の形の穴をあける。z0 から奥（−z）へ depth だけ伸びる */
+function extrude(points: Point[], holes: Point[][], depth: number, z0: number, bevel = 0) {
   const shape = outline(points, new Shape())
-  if (hole) shape.holes.push(outline(hole, new Path()))
+  for (const hole of holes) shape.holes.push(outline(hole, new Path()))
   const geometry = new ExtrudeGeometry(shape, {
     depth: depth - bevel * 2,
     bevelEnabled: bevel > 0,
@@ -386,6 +382,19 @@ function project(geometry: BufferGeometry, tile: number, shift: Point) {
 /** 同じ材質の形を 1 つにまとめる。区画ごとに何十もの部品を別々に描くと、描く回数が増えて重くなるため */
 class Batch {
   private readonly parts = new Map<Material, BufferGeometry[]>()
+  private frame = new Matrix4()
+
+  /** build の中で足す形を、at へ動かし、y 軸のまわりに turn だけ回して置く。入れ子にできる */
+  within(at: Triple, turn: number, build: () => void) {
+    const outer = this.frame
+    helper.position.set(...at)
+    helper.rotation.set(0, turn, 0)
+    helper.scale.set(1, 1, 1)
+    helper.updateMatrix()
+    this.frame = outer.clone().multiply(helper.matrix)
+    build()
+    this.frame = outer
+  }
 
   /** tile が 0 なら、形が持っている UV をそのまま使う */
   add(material: Material, geometry: BufferGeometry, tile = 1, shift: Point = [0, 0]) {
@@ -394,6 +403,8 @@ class Batch {
     if (tile > 0) project(flat, tile, shift)
     for (const name of Object.keys(flat.attributes))
       if (name !== 'position' && name !== 'normal' && name !== 'uv') flat.deleteAttribute(name)
+    // 模様の向きを決めたあとで動かすのは、回して置いた部品でも、模様が部品の向きにそろうようにするため
+    flat.applyMatrix4(this.frame)
     this.parts.set(material, [...(this.parts.get(material) ?? []), flat])
     return this
   }
@@ -421,7 +432,7 @@ function meshes(parts: Part[], shadows = true) {
   return group
 }
 
-// ---------------------------------------------------------------- 通路の区画
+// ---------------------------------------------------------------- 通路と部屋に共通の形
 
 const section = (grow: number): Point[] => [
   [-HALF - grow, -grow],
@@ -459,25 +470,31 @@ const DOOR_FRAME: Point[] = [
   [-1.52, 2.6],
 ]
 
-/** 区画の種類。plain は何もない通路、window は左の壁に窓、store は貨物の置き場 */
-const VARIANTS = ['plain', 'window', 'store'] as const
-type Variant = (typeof VARIANTS)[number]
+const shifted = (points: Point[], dx: number): Point[] => points.map(([x, y]) => [x + dx, y])
 
-/** 左の壁の窓（window の区画）。z の範囲と、高さの範囲 */
-const WINDOW = { z0: -6.95, z1: -10.45, y0: 1.32, y1: 2.38, deep: 0.34 }
-
-type Template = { parts: Part[]; solids: Solid[] }
+/** 天井の明かり。power は明るさ、reach は届く距離 */
+export type Lamp = { x: number; y: number; z: number; power: number; reach: number }
+/** 部品を作りながら集める、ぶつかるものと明かり。位置は、その部品の中の位置 */
+type Extras = { solids: Solid[]; lamps: Lamp[] }
 
 /** 隔壁（扉の開口つきの壁）と、扉の枠・足もとの板・表示灯の台。z は隔壁の真ん中の位置 */
 function bulkhead(batch: Batch, kit: Kit, z: number) {
-  batch.add(kit.hull, extrude(section(0.1), DOOR_HOLE, BULK, z + BULK / 2), 1.5)
-  batch.add(kit.steel, extrude(DOOR_FRAME, DOOR_HOLE, BULK + 0.16, z + BULK / 2 + 0.08), 0.7)
+  batch.add(kit.hull, extrude(section(0.1), [DOOR_HOLE], BULK, z + BULK / 2), 1.5)
+  batch.add(kit.steel, extrude(DOOR_FRAME, [DOOR_HOLE], BULK + 0.16, z + BULK / 2 + 0.08), 0.7)
   batch.add(kit.hazard, box(DOORWAY * 2, 0.05, BULK + 0.3, [0, 0, z]), 0.5)
   for (const front of SIDES) {
     const at = z + front * (BULK / 2 + 0.02)
     for (const s of SIDES) batch.add(kit.frame, box(0.2, 1.9, 0.05, [s * 1.76, 1.45, at]), 0.8)
     batch.add(kit.frame, box(1.7, 0.42, 0.07, [0, 3.12, at]), 0.8)
   }
+}
+
+/** 開かない扉。隔壁の真ん中を原点に、部屋の中を −z として作る */
+function sealedInto(batch: Batch, kit: Kit) {
+  bulkhead(batch, kit, 0)
+  batch.add(kit.door, box(DOORWAY * 2, 2.84, 0.2, [0, 1.42, 0]), 1.42, [1.3, 0])
+  batch.add(kit.hull, box(HALF * 2 + 0.2, HEIGHT + 0.2, 0.1, [0, HEIGHT / 2, BULK / 2 + 0.05]), 1.5)
+  for (const s of SIDES) batch.add(kit.red, box(0.085, 1.7, 0.03, [s * 1.76, 1.45, -BULK / 2 - 0.05]), 0)
 }
 
 /** 端末の、動かない部分（台・柱・キーボード・画面の枠）。端末の足もとを原点、手前を +z として作る */
@@ -496,30 +513,77 @@ function terminalParts(kit: Kit): [Material, BufferGeometry, number][] {
   ]
 }
 
-function buildSector(kit: Kit, variant: Variant): Template {
-  const batch = new Batch()
-  const solids: Solid[] = []
-  const z0 = -BULK / 2
-  const z1 = -SPAN + BULK / 2
+/** 天井にはめこんだ照明の板 */
+function lampPanel(batch: Batch, kit: Kit, x: number, y: number, z: number) {
+  batch.add(kit.frame, box(1.72, 0.07, 0.64, [x, y - 0.035, z]), 0.8)
+  batch.add(kit.lamp, moved(new PlaneGeometry(1.5, 0.44), [x, y - 0.074, z], [Math.PI / 2, 0, 0]), 0)
+}
+
+/** 木箱。床に置いたものだけ、ぶつかるものに数える */
+function crateInto(batch: Batch, kit: Kit, out: Extras, size: Triple, at: Triple, turn: number, tone: number) {
+  batch.add(kit.crates[tone], moved(new RoundedBoxGeometry(...size, 2, 0.022), at, [0, turn, 0]), 0)
+  if (at[1] < 1) out.solids.push({ x: at[0], z: at[2], r: 0.62 })
+}
+
+function canisterInto(batch: Batch, kit: Kit, out: Extras, x: number, z: number) {
+  batch.add(kit.canister, moved(new CylinderGeometry(0.27, 0.27, 0.96, 22), [x, 0.5, z]), 0.9)
+  batch.add(kit.steel, moved(new CylinderGeometry(0.285, 0.285, 0.05, 22), [x, 0.04, z]), 0.6)
+  batch.add(kit.steel, moved(new CylinderGeometry(0.285, 0.285, 0.05, 22), [x, 0.97, z]), 0.6)
+  batch.add(kit.hazard, moved(new CylinderGeometry(0.276, 0.276, 0.16, 22, 1, true), [x, 0.66, z]), 0.4)
+  out.solids.push({ x, z, r: 0.42 })
+}
+
+/** 貨物のひとかたまり（木箱を 1〜3 個と、ときどき筒）。x・z のまわり 1.2 m ほどに収まる */
+function cargoInto(batch: Batch, kit: Kit, out: Extras, rand: () => number, x: number, z: number) {
+  const tone = () => Math.floor(rand() * 3)
+  const turn = () => (rand() - 0.5) * 0.5
+  crateInto(batch, kit, out, [1, 0.8, 0.8], [x, 0.4, z], turn(), tone())
+  if (rand() < 0.55) crateInto(batch, kit, out, [0.78, 0.6, 0.72], [x + 0.03, 1.1, z + 0.04], turn(), tone())
+  const along = rand() < 0.5 ? -1 : 1
+  if (rand() < 0.6) crateInto(batch, kit, out, [0.9, 0.7, 0.74], [x + 0.04, 0.35, z + along * 1.04], turn(), tone())
+  else if (rand() < 0.7) canisterInto(batch, kit, out, x - 0.1, z + along * 0.92)
+}
+
+// ---------------------------------------------------------------- 通路
+
+/** 左の壁の窓（window の通路）。z の範囲と、高さの範囲 */
+const WINDOW = { z0: -6.95, z1: -10.45, y0: 1.32, y1: 2.38, deep: 0.34 }
+
+/** 骨組みと照明の位置（入口からの z）。骨組みは 4.2 m おきに立て、照明はそのあいだに付ける */
+function tubeMarks(length: number) {
+  const bays = Math.round((length - 1.2) / 4.2)
+  return {
+    ribs: Array.from({ length: bays }, (_, k) => -2.4 - k * 4.2),
+    lamps: bays > 1 ? Array.from({ length: bays - 1 }, (_, k) => -4.5 - k * 4.2) : [-3.9],
+  }
+}
+
+/** 通路。入口を原点にして、奥（−z）へ作る */
+function tubeInto(batch: Batch, kit: Kit, out: Extras, { length, ends, look, side, toGate }: Tube) {
+  const z0 = ends[0] === 'bulk' ? -BULK / 2 : 0
+  const z1 = -length + (ends[1] === 'bulk' ? BULK / 2 : 0)
   const mid = (z0 + z1) / 2
-  const length = z0 - z1
+  const run = z0 - z1
+  const marks = tubeMarks(length)
+  /** 通気口のある側。窓の向かいの壁にする */
+  const far = -side
 
   // 床: 真ん中は縞鋼板の通路、両わきは鉄板。境目に、足もとを照らす細い明かりを通す
   batch.add(kit.floor, face([-1.3, 0, z0], [1.3, 0, z0], [1.3, 0, z1], [-1.3, 0, z1], [0, 1, 0]), 0.8)
   for (const s of SIDES) {
     batch.add(kit.deck, face([s * 1.42, 0, z0], [s * HALF, 0, z0], [s * HALF, 0, z1], [s * 1.42, 0, z1], [0, 1, 0]), 1.3)
-    batch.add(kit.steel, box(0.13, 0.03, length, [s * 1.36, 0.004, mid]), 0.5)
-    batch.add(kit.cool, box(0.04, 0.012, length, [s * 1.36, 0.02, mid]), 0)
-    for (const z of [-3.4, -11.6]) batch.add(kit.grate, box(0.62, 0.02, 1.5, [s * 2.16, 0.006, z]), 0.4)
+    batch.add(kit.steel, box(0.13, 0.03, run, [s * 1.36, 0.004, mid]), 0.5)
+    batch.add(kit.cool, box(0.04, 0.012, run, [s * 1.36, 0.02, mid]), 0)
+    for (const z of [-3.4, -11.6]) if (z > -length + 1.6) batch.add(kit.grate, box(0.62, 0.02, 1.5, [s * 2.16, 0.006, z]), 0.4)
   }
 
   // 壁: 腰の高さまでは濃い色の板、その上は明るい板。上の角は斜めに落として、照明の線を通す
   for (const s of SIDES) {
-    batch.add(kit.dado, box(0.12, 1.15, length, [s * (HALF - 0.06), 0.575, mid]), 1.15)
-    batch.add(kit.steel, box(0.07, 0.085, length, [s * (HALF - 0.15), 1.19, mid]), 0.6)
+    batch.add(kit.dado, box(0.12, 1.15, run, [s * (HALF - 0.06), 0.575, mid]), 1.15)
+    batch.add(kit.steel, box(0.07, 0.085, run, [s * (HALF - 0.15), 1.19, mid]), 0.6)
     const wall = (a: number, b: number, y0: number, y1: number) =>
       batch.add(kit.wall, face([s * HALF, y0, a], [s * HALF, y0, b], [s * HALF, y1, b], [s * HALF, y1, a], [-s, 0, 0]), 2.7, [0, -1.15])
-    if (variant === 'window' && s < 0) {
+    if (look === 'window' && s === side) {
       wall(z0, WINDOW.z0, 1.15, EAVE)
       wall(WINDOW.z1, z1, 1.15, EAVE)
       wall(WINDOW.z0, WINDOW.z1, 1.15, WINDOW.y0)
@@ -544,89 +608,346 @@ function buildSector(kit: Kit, variant: Variant): Template {
   }
   batch.add(kit.ceiling, face([-ROOF, HEIGHT, z0], [ROOF, HEIGHT, z0], [ROOF, HEIGHT, z1], [-ROOF, HEIGHT, z1], [0, -1, 0]), 2)
 
-  for (const z of LAMPS) {
-    batch.add(kit.frame, box(1.72, 0.07, 0.64, [0, HEIGHT - 0.035, z]), 0.8)
-    batch.add(kit.lamp, moved(new PlaneGeometry(1.5, 0.44), [0, HEIGHT - 0.074, z], [Math.PI / 2, 0, 0]), 0)
-  }
-  for (const z of RIBS) batch.add(kit.frame, extrude(section(0.06), RIB_INNER, 0.28, z + 0.14), 0.9)
+  marks.lamps.forEach((z, i) => {
+    lampPanel(batch, kit, 0, HEIGHT, z)
+    // 実際の明かりは 1 つおきに置く。明かりを増やすと、描くのが重くなるため
+    if (i % 2 === 0) out.lamps.push({ x: 0, y: 3.02, z, power: 20, reach: 15 })
+  })
+  for (const z of marks.ribs) batch.add(kit.frame, extrude(section(0.06), [RIB_INNER], 0.28, z + 0.14), 0.9)
 
   // 天井の配管とケーブル
-  batch.add(kit.pipe, tube(0.07, length, [-1.66, 3.26, mid]), 0)
-  batch.add(kit.pipeWhite, tube(0.045, length, [-1.44, 3.3, mid]), 0)
-  for (let z = -1.2; z > z1; z -= 2.8) {
+  batch.add(kit.pipe, tube(0.07, run, [-1.66, 3.26, mid]), 0)
+  batch.add(kit.pipeWhite, tube(0.045, run, [-1.44, 3.3, mid]), 0)
+  for (let z = -1.2; z > z1 + 0.5; z -= 2.8) {
     batch.add(kit.steel, tube(0.086, 0.09, [-1.66, 3.26, z]), 0)
     batch.add(kit.steel, tube(0.058, 0.07, [-1.44, 3.3, z - 0.4]), 0)
   }
-  batch.add(kit.steel, box(0.42, 0.022, length, [1.6, 3.2, mid]), 0.6)
+  batch.add(kit.steel, box(0.42, 0.022, run, [1.6, 3.2, mid]), 0.6)
   for (const [x, r] of [
     [1.46, 0.03],
     [1.55, 0.024],
     [1.64, 0.034],
     [1.74, 0.026],
   ])
-    batch.add(kit.rubber, tube(r, length, [x, 3.212 + r, mid], 'z', 8), 0)
-  for (const z of RIBS) for (const x of [1.41, 1.79]) batch.add(kit.steel, box(0.018, 0.2, 0.018, [x, 3.3, z]), 0.6)
+    batch.add(kit.rubber, tube(r, run, [x, 3.212 + r, mid], 'z', 8), 0)
+  for (const z of marks.ribs) for (const x of [1.41, 1.79]) batch.add(kit.steel, box(0.018, 0.2, 0.018, [x, 3.3, z]), 0.6)
 
-  // 壁の設備: 通気口と配電箱
-  batch.add(kit.frame, box(0.03, 0.74, 1.34, [2.785, 1.85, -8.7]), 0.8)
-  batch.add(kit.grate, box(0.05, 0.6, 1.2, [2.775, 1.85, -8.7]), 0.4)
-  batch.add(kit.pipeWhite, moved(new RoundedBoxGeometry(0.14, 0.62, 0.46, 2, 0.015), [-2.73, 1.8, -4.5]), 0.8)
-  batch.add(kit.steel, tube(0.022, 0.42, [-2.75, 2.3, -4.5], 'y', 8), 0)
-  batch.add(kit.green, box(0.012, 0.028, 0.028, [-2.656, 1.99, -4.38]), 0)
-  batch.add(kit.amber, box(0.012, 0.028, 0.028, [-2.656, 1.99, -4.46]), 0)
-
-  batch.add(kit.arrow, label([0, 0.012, -3.3], [0, 1, 0], [0, 0, -1], 1.5, 0.75), 0)
-  // 壁にじかに書かないのは、壁の板の通気口と文字が重なって読めなくなるため。名前の板を 1 枚はさむ
-  batch.add(kit.pipeWhite, box(0.024, 0.82, 2.7, [HALF - 0.012, 1.86, -12.9]), 0.7)
-  batch.add(kit.stencil, label([HALF - 0.026, 1.86, -12.9], [-1, 0, 0], [0, 1, 0], 2.4, 0.6), 0)
-
-  if (variant === 'window') {
-    const { z0: a, z1: b, y0, y1, deep } = WINDOW
-    const out = -HALF - deep
-    // 窓のまわりの奥行き（壁の厚み）と、内側の枠
-    batch.add(kit.steel, face([-HALF, y0, a], [-HALF, y0, b], [out, y0, b], [out, y0, a], [0, 1, 0]), 0.6)
-    batch.add(kit.steel, face([-HALF, y1, a], [-HALF, y1, b], [out, y1, b], [out, y1, a], [0, -1, 0]), 0.6)
-    batch.add(kit.steel, face([-HALF, y0, a], [out, y0, a], [out, y1, a], [-HALF, y1, a], [0, 0, -1]), 0.6)
-    batch.add(kit.steel, face([-HALF, y0, b], [out, y0, b], [out, y1, b], [-HALF, y1, b], [0, 0, 1]), 0.6)
-    const middle = (a + b) / 2
-    const high = (y0 + y1) / 2
-    for (const y of [y0 - 0.04, y1 + 0.04]) batch.add(kit.frame, box(0.07, 0.08, a - b + 0.16, [-HALF + 0.03, y, middle]), 0.8)
-    for (const z of [a + 0.04, b - 0.04]) batch.add(kit.frame, box(0.07, y1 - y0 + 0.16, 0.08, [-HALF + 0.03, high, z]), 0.8)
-    for (const z of [a - 1.17, a - 2.33]) batch.add(kit.frame, box(deep, y1 - y0, 0.07, [-HALF - deep / 2, high, z]), 0.8)
-    batch.add(kit.glass, face([out + 0.05, y0, a], [out + 0.05, y0, b], [out + 0.05, y1, b], [out + 0.05, y1, a], [1, 0, 0]), 0)
+  // 壁の設備: 配電箱と、長い通路には通気口
+  batch.add(kit.pipeWhite, moved(new RoundedBoxGeometry(0.14, 0.62, 0.46, 2, 0.015), [-far * 2.73, 1.8, marks.lamps[0]]), 0.8)
+  batch.add(kit.steel, tube(0.022, 0.42, [-far * 2.75, 2.3, marks.lamps[0]], 'y', 8), 0)
+  batch.add(kit.green, box(0.012, 0.028, 0.028, [-far * 2.656, 1.99, marks.lamps[0] + 0.12]), 0)
+  batch.add(kit.amber, box(0.012, 0.028, 0.028, [-far * 2.656, 1.99, marks.lamps[0] + 0.04]), 0)
+  if (marks.lamps.length > 1) {
+    batch.add(kit.frame, box(0.03, 0.74, 1.34, [far * 2.785, 1.85, marks.lamps[1]]), 0.8)
+    batch.add(kit.grate, box(0.05, 0.6, 1.2, [far * 2.775, 1.85, marks.lamps[1]]), 0.4)
   }
-  if (variant === 'store') {
-    const crates: [size: Triple, at: Triple, turn: number, tone: number][] = [
-      [[1, 0.8, 0.8], [-2.08, 0.4, -7.3], 0.04, 0],
-      [[0.78, 0.6, 0.72], [-2.1, 1.1, -7.26], 0.22, 2],
-      [[0.9, 0.7, 0.74], [-2.06, 0.35, -8.34], -0.12, 1],
-      [[0.86, 0.7, 0.8], [2.1, 0.35, -11.4], 0.1, 2],
-    ]
-    for (const [size, at, turn, tone] of crates) {
-      batch.add(kit.crates[tone], moved(new RoundedBoxGeometry(...size, 2, 0.022), at, [0, turn, 0]), 0)
-      if (at[1] < 1) solids.push({ x: at[0], z: at[2], r: 0.62 })
+  if (marks.lamps.length > 2) {
+    // 壁にじかに書かないのは、壁の板の通気口と文字が重なって読めなくなるため。名前の板を 1 枚はさむ
+    batch.add(kit.pipeWhite, box(0.024, 0.82, 2.7, [far * (HALF - 0.012), 1.86, marks.lamps[2]]), 0.7)
+    batch.add(kit.stencil, label([far * (HALF - 0.026), 1.86, marks.lamps[2]], [-far, 0, 0], [0, 1, 0], 2.4, 0.6), 0)
+  }
+  if (toGate) batch.add(kit.arrow, label([0, 0.012, -3.3], [0, 1, 0], [0, 0, -1], 1.5, 0.75), 0)
+
+  switch (look) {
+    case 'plain':
+      break
+    case 'window': {
+      const { z0: a, z1: b, y0, y1, deep } = WINDOW
+      const inner = side * HALF
+      const outer = side * (HALF + deep)
+      // 窓のまわりの奥行き（壁の厚み）と、内側の枠
+      batch.add(kit.steel, face([inner, y0, a], [inner, y0, b], [outer, y0, b], [outer, y0, a], [0, 1, 0]), 0.6)
+      batch.add(kit.steel, face([inner, y1, a], [inner, y1, b], [outer, y1, b], [outer, y1, a], [0, -1, 0]), 0.6)
+      batch.add(kit.steel, face([inner, y0, a], [outer, y0, a], [outer, y1, a], [inner, y1, a], [0, 0, -1]), 0.6)
+      batch.add(kit.steel, face([inner, y0, b], [outer, y0, b], [outer, y1, b], [inner, y1, b], [0, 0, 1]), 0.6)
+      const middle = (a + b) / 2
+      const high = (y0 + y1) / 2
+      for (const y of [y0 - 0.04, y1 + 0.04]) batch.add(kit.frame, box(0.07, 0.08, a - b + 0.16, [side * (HALF - 0.03), y, middle]), 0.8)
+      for (const z of [a + 0.04, b - 0.04]) batch.add(kit.frame, box(0.07, y1 - y0 + 0.16, 0.08, [side * (HALF - 0.03), high, z]), 0.8)
+      for (const z of [a - 1.17, a - 2.33]) batch.add(kit.frame, box(deep, y1 - y0, 0.07, [side * (HALF + deep / 2), high, z]), 0.8)
+      const pane = outer - side * 0.05
+      batch.add(kit.glass, face([pane, y0, a], [pane, y0, b], [pane, y1, b], [pane, y1, a], [-side, 0, 0]), 0)
+      break
     }
-    for (const z of [-5.1, -5.8]) {
-      const x = 2.24 - (z + 5.1) * 0.1
-      batch.add(kit.canister, moved(new CylinderGeometry(0.27, 0.27, 0.96, 22), [x, 0.5, z]), 0.9)
-      batch.add(kit.steel, moved(new CylinderGeometry(0.285, 0.285, 0.05, 22), [x, 0.04, z]), 0.6)
-      batch.add(kit.steel, moved(new CylinderGeometry(0.285, 0.285, 0.05, 22), [x, 0.97, z]), 0.6)
-      batch.add(kit.hazard, moved(new CylinderGeometry(0.276, 0.276, 0.16, 22, 1, true), [x, 0.66, z]), 0.4)
-      solids.push({ x, z, r: 0.42 })
+    case 'store': {
+      const crates: [size: Triple, at: Triple, turn: number, tone: number][] = [
+        [[1, 0.8, 0.8], [-2.08, 0.4, -7.3], 0.04, 0],
+        [[0.78, 0.6, 0.72], [-2.1, 1.1, -7.26], 0.22, 2],
+        [[0.9, 0.7, 0.74], [-2.06, 0.35, -8.34], -0.12, 1],
+        [[0.86, 0.7, 0.8], [2.1, 0.35, -11.4], 0.1, 2],
+      ]
+      for (const [size, at, turn, tone] of crates) crateInto(batch, kit, out, size, at, turn, tone)
+      for (const z of [-5.1, -5.8]) canisterInto(batch, kit, out, 2.24 - (z + 5.1) * 0.1, z)
+      break
     }
   }
-
-  bulkhead(batch, kit, -SPAN)
-  batch.add(kit.hazard, label([0, 0.009, -SPAN + 1.15], [0, 1, 0], [0, 0, -1], 3.2, 0.32), 0.5)
-  helper.position.set(...TERMINAL)
-  helper.rotation.set(0, TERMINAL_TURN, 0)
-  helper.scale.set(1, 1, 1)
-  helper.updateMatrix()
-  const stand = helper.matrix.clone()
-  for (const [material, geometry, tile] of terminalParts(kit)) batch.add(material, geometry.applyMatrix4(stand), tile)
-  solids.push({ x: TERMINAL[0], z: TERMINAL[2], r: 0.52 })
-  return { parts: batch.build(), solids }
 }
+
+// ---------------------------------------------------------------- 部屋
+
+const WALLS = ['south', 'north', 'west', 'east'] as const satisfies readonly Wall[]
+/** 壁を、内側の面が +z を向くように作ってから、この角度だけ回して置く */
+const WALL_TURNS: Record<Wall, number> = { north: 0, south: Math.PI, west: Math.PI / 2, east: -Math.PI / 2 }
+
+/** 壁の真ん中の足もと（部屋の中の位置）・壁の長さと、開口の位置（Opening の at）を、壁に沿った位置に直す式 */
+function wallFrame({ w, d }: Room, wall: Wall): { at: Triple; length: number; along: (at: number) => number } {
+  switch (wall) {
+    case 'north':
+      return { at: [0, 0, -d], length: w, along: (at) => at }
+    case 'south':
+      return { at: [0, 0, 0], length: w, along: (at) => -at }
+    case 'west':
+      return { at: [-w / 2, 0, -d / 2], length: d, along: (at) => at - d / 2 }
+    case 'east':
+      return { at: [w / 2, 0, -d / 2], length: d, along: (at) => d / 2 - at }
+  }
+}
+
+/** 部屋の壁 1 枚。開口の穴をあけ、腰板と、開口の枠（通路につながる穴）か開かない扉を付ける */
+function wallInto(batch: Batch, kit: Kit, room: Room, wall: Wall, skin: Material) {
+  const frame = wallFrame(room, wall)
+  const holes = room.openings.filter((o) => o.wall === wall).map((o) => ({ u: frame.along(o.at), type: o.type }))
+  const half = frame.length / 2
+  batch.within(frame.at, WALL_TURNS[wall], () => {
+    // 床より下から作るのは、足もとまである穴が壁のふちに重なると、穴として抜けないため
+    const outline: Point[] = [
+      [-half, -0.3],
+      [half, -0.3],
+      [half, room.h + 0.3],
+      [-half, room.h + 0.3],
+    ]
+    batch.add(
+      skin,
+      extrude(
+        outline,
+        holes.map((hole) => shifted(section(hole.type === 'arch' ? 0 : 0.08), hole.u)),
+        0.3,
+        0,
+      ),
+      2.7,
+      [0, -1.15],
+    )
+    // 腰板は、開口をよけて張る
+    const cuts = holes.map((hole) => [hole.u - HALF - 0.14, hole.u + HALF + 0.14]).sort((a, b) => a[0] - b[0])
+    const edges = [-half, ...cuts.flat(), half]
+    for (let i = 0; i < edges.length; i += 2) {
+      const run = edges[i + 1] - edges[i]
+      if (run < 0.1) continue
+      const at = (edges[i] + edges[i + 1]) / 2
+      batch.add(kit.dado, box(run, 1.15, 0.12, [at, 0.575, 0.06]), 1.15)
+      batch.add(kit.steel, box(run, 0.085, 0.07, [at, 1.19, 0.15]), 0.6)
+    }
+    for (const hole of holes) {
+      switch (hole.type) {
+        case 'arch':
+          batch.add(kit.frame, extrude(shifted(section(0.06), hole.u), [shifted(RIB_INNER, hole.u)], 0.28, 0.14), 0.9)
+          break
+        case 'sealed':
+          batch.within([hole.u, 0, 0], Math.PI, () => sealedInto(batch, kit))
+          break
+        case 'gate':
+          break
+      }
+    }
+  })
+}
+
+/** 部屋の真ん中から見た、開口のある向き */
+const TOWARD: Record<Wall, Triple> = { north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] }
+
+/** 部屋。南の壁の真ん中を原点にして、奥（−z）へ作る */
+function roomInto(batch: Batch, kit: Kit, out: Extras, room: Room) {
+  const { w, d, h, theme, openings } = room
+  const hw = w / 2
+  const rand = seeded(room.seed)
+  const industrial = theme === 'bay' || theme === 'reactor'
+  batch.add(kit.deck, face([-hw, 0, 0], [hw, 0, 0], [hw, 0, -d], [-hw, 0, -d], [0, 1, 0]), 1.6)
+  batch.add(kit.ceiling, face([-hw, h, 0], [hw, h, 0], [hw, h, -d], [-hw, h, -d], [0, -1, 0]), 2.4)
+  for (const wall of WALLS) wallInto(batch, kit, room, wall, industrial ? kit.hull : kit.wall)
+
+  // 開口から部屋の真ん中へ、縞鋼板の通り道を敷く。高さを少しずつ変えるのは、重なった所がちらつかないようにするため
+  const ways = openings.filter((o) => o.type !== 'sealed')
+  ways.forEach((o, i) => {
+    const y = 0.006 + i * 0.0015
+    const strip = (x0: number, x1: number, a: number, b: number) =>
+      batch.add(kit.floor, face([x0, y, a], [x1, y, a], [x1, y, b], [x0, y, b], [0, 1, 0]), 0.8)
+    switch (o.wall) {
+      case 'south':
+        strip(o.at - 1.3, o.at + 1.3, 0, -d / 2 - 1.3)
+        break
+      case 'north':
+        strip(o.at - 1.3, o.at + 1.3, -d / 2 + 1.3, -d)
+        break
+      case 'west':
+      case 'east': {
+        const s = o.wall === 'west' ? -1 : 1
+        strip(Math.min(s * hw, s * -1.3), Math.max(s * hw, s * -1.3), -o.at + 1.3, -o.at - 1.3)
+        // 横の開口が真ん中より奥にあるときは、真ん中の通り道をそこまで伸ばす
+        if (o.at > d / 2) strip(-1.3, 1.3, -d / 2, -o.at - 1.3)
+        break
+      }
+    }
+  })
+
+  // 四すみの柱と、天井のふちの照明の線
+  for (const s of SIDES) {
+    for (const z of [-0.24, -d + 0.24]) batch.add(kit.frame, box(0.48, h, 0.48, [s * (hw - 0.24), h / 2, z]), 0.9)
+    batch.add(kit.strip, box(0.05, 0.05, d - 1.2, [s * (hw - 0.9), h - 0.03, -d / 2]), 0)
+  }
+
+  /** 開口から離れた所か。貨物を、通り道や端末の前に置かないために使う */
+  const free = (x: number, z: number) =>
+    openings.every((o) => {
+      const across = o.wall === 'north' || o.wall === 'south'
+      const ox = across ? o.at : o.wall === 'west' ? -hw : hw
+      const oz = across ? (o.wall === 'north' ? -d : 0) : -o.at
+      return Math.hypot(x - ox, z - oz) > (o.type === 'gate' ? 6.2 : 3.6)
+    })
+  const cargo = (spots: Point[], chance: number) => {
+    for (const [x, z] of spots) if (free(x, z) && rand() < chance) cargoInto(batch, kit, out, rand, x, z)
+  }
+  const exit = ways.find((o) => o.wall !== 'south')
+
+  switch (theme) {
+    case 'dock': {
+      // 出発する場所の印（world-layout.ts の spawns と同じ並び）
+      for (const x of [-3.3, -1.1, 1.1, 3.3])
+        for (const z of [-3.4, -6.2]) {
+          batch.add(kit.floor, moved(new CylinderGeometry(0.6, 0.6, 0.02, 36), [x, 0.014, z]), 0.8)
+          batch.add(kit.cool, moved(new CylinderGeometry(0.62, 0.62, 0.035, 36, 1, true), [x, 0.02, z]), 0)
+        }
+      // 壁ぎわのロッカー
+      for (const s of SIDES)
+        for (let z = -2.2; z > -8; z -= 1.1) {
+          batch.add(kit.pipeWhite, moved(new RoundedBoxGeometry(0.36, 2.1, 0.94, 2, 0.02), [s * (hw - 0.3), 1.05, z]), 0.8)
+          batch.add(kit.frame, box(0.02, 1.7, 0.04, [s * (hw - 0.49), 1.1, z - 0.3]), 0.8)
+          batch.add(z < -5 ? kit.amber : kit.green, box(0.012, 0.03, 0.12, [s * (hw - 0.485), 1.86, z + 0.2]), 0)
+        }
+      batch.add(kit.pipeWhite, box(2.7, 0.82, 0.024, [4.45, 1.95, -d + 0.012]), 0.7)
+      batch.add(kit.stencil, label([4.45, 1.95, -d + 0.026], [0, 0, 1], [0, 1, 0], 2.4, 0.6), 0)
+      cargo(
+        [
+          [4.4, -8.7],
+          [-4.4, -8.7],
+        ],
+        0.8,
+      )
+      for (const z of [-2.8, -7.2]) {
+        for (const x of [-3, 3]) lampPanel(batch, kit, x, h, z)
+        out.lamps.push({ x: 0, y: h - 0.6, z, power: 26, reach: 17 })
+      }
+      break
+    }
+    case 'junction': {
+      const cx = 0
+      const cz = -d / 2
+      batch.add(kit.floor, moved(new CylinderGeometry(1.55, 1.55, 0.02, 44), [cx, 0.02, cz]), 0.8)
+      batch.add(kit.hazard, moved(new CylinderGeometry(1.58, 1.58, 0.03, 44, 1, true), [cx, 0.016, cz]), 0.5)
+      batch.add(kit.strip, moved(new TorusGeometry(1.5, 0.05, 10, 56), [cx, h - 0.07, cz], [Math.PI / 2, 0, 0]), 0)
+      batch.add(kit.frame, moved(new TorusGeometry(1.5, 0.11, 10, 56), [cx, h - 0.02, cz], [Math.PI / 2, 0, 0]), 0.9)
+      out.lamps.push({ x: cx, y: h - 0.5, z: cz, power: 24, reach: 15 })
+      // 先へ進む向きの矢印
+      if (exit) {
+        const [dx, , dz] = TOWARD[exit.wall]
+        batch.add(kit.arrow, label([dx * 2.5, 0.03, cz + dz * 2.5], [0, 1, 0], [dx, 0, dz], 1.5, 0.75), 0)
+      }
+      for (const s of SIDES)
+        for (const z of [-1.15, -d + 1.15]) {
+          const roll = rand()
+          if (roll < 0.3) canisterInto(batch, kit, out, s * (hw - 1.1), z)
+          else if (roll < 0.5)
+            crateInto(batch, kit, out, [0.9, 0.7, 0.74], [s * (hw - 1.15), 0.35, z], (rand() - 0.5) * 0.5, Math.floor(rand() * 3))
+        }
+      break
+    }
+    case 'bay': {
+      for (const s of SIDES)
+        for (const z of [-4.4, -11.6]) {
+          const x = s * 3.4
+          batch.add(kit.frame, box(0.7, h, 0.7, [x, h / 2, z]), 0.9)
+          batch.add(kit.hazard, box(0.74, 0.5, 0.74, [x, 0.25, z]), 0.5)
+          for (const k of SIDES) batch.add(kit.cool, box(0.06, h - 2.4, 0.02, [x, h / 2 + 0.5, z + k * 0.36]), 0)
+          out.solids.push({ x, z, r: 0.58 })
+        }
+      // 頭の上を渡る梁と、奥へ伸びる配管
+      batch.add(kit.frame, box(w - 0.6, 0.34, 0.34, [0, h - 0.9, -d / 2]), 0.9)
+      batch.add(kit.hazard, box(w - 0.6, 0.1, 0.36, [0, h - 1.1, -d / 2]), 0.5)
+      for (const s of SIDES) {
+        batch.add(kit.pipe, tube(0.09, d - 0.6, [s * 5.2, h - 0.35, -d / 2]), 0)
+        batch.add(kit.pipeWhite, tube(0.055, d - 0.6, [s * 4.9, h - 0.3, -d / 2]), 0)
+      }
+      cargo(
+        [
+          [-5.4, -2],
+          [5.4, -2],
+          [-5.6, -7.6],
+          [5.6, -7.6],
+          [-5.4, -14],
+          [5.4, -14],
+          [-1.7, -7.4],
+          [1.9, -9.2],
+        ],
+        0.75,
+      )
+      for (const z of [-3.5, -8, -12.5]) for (const x of [-3.5, 3.5]) lampPanel(batch, kit, x, h, z)
+      for (const z of [-4.2, -11.8]) out.lamps.push({ x: 0, y: h - 0.7, z, power: 34, reach: 22 })
+      break
+    }
+    case 'reactor': {
+      const cz = -d / 2
+      batch.add(kit.floor, moved(new CylinderGeometry(3, 3, 0.02, 48), [0, 0.02, cz]), 0.8)
+      batch.add(kit.hazard, moved(new CylinderGeometry(3.03, 3.03, 0.03, 48, 1, true), [0, 0.016, cz]), 0.5)
+      batch.add(kit.frame, moved(new CylinderGeometry(1.3, 1.5, 0.7, 36), [0, 0.35, cz]), 0.9)
+      batch.add(kit.steel, moved(new CylinderGeometry(1.34, 1.34, 0.08, 36), [0, 0.74, cz]), 0.7)
+      batch.add(kit.frame, moved(new CylinderGeometry(0.9, 0.9, 2.6, 32), [0, 2.08, cz]), 0.9)
+      for (const y of [1.3, 2.1, 2.9]) batch.add(kit.cool, moved(new CylinderGeometry(0.915, 0.915, 0.07, 32, 1, true), [0, y, cz]), 0)
+      batch.add(kit.frame, moved(new CylinderGeometry(1.25, 1, 0.5, 36), [0, 3.63, cz]), 0.9)
+      batch.add(kit.frame, moved(new CylinderGeometry(0.5, 0.5, h - 3.88, 24), [0, (h + 3.88) / 2, cz]), 0.9)
+      for (let k = 0; k < 4; k++) {
+        const angle = (k / 4) * Math.PI * 2 + 0.6
+        batch.add(
+          k % 2 ? kit.pipe : kit.pipeWhite,
+          tube(0.085, h - 0.74, [Math.cos(angle) * 1.14, (h + 0.74) / 2, cz + Math.sin(angle) * 1.14], 'y'),
+          0,
+        )
+      }
+      batch.add(kit.strip, moved(new TorusGeometry(3, 0.06, 10, 72), [0, h - 0.4, cz], [Math.PI / 2, 0, 0]), 0)
+      batch.add(kit.frame, moved(new TorusGeometry(3, 0.13, 10, 72), [0, h - 0.32, cz], [Math.PI / 2, 0, 0]), 0.9)
+      out.solids.push({ x: 0, z: cz, r: 1.75 })
+      cargo(
+        [
+          [-5.4, -1.9],
+          [5.4, -1.9],
+          [-5.5, -7],
+          [5.5, -7],
+        ],
+        0.6,
+      )
+      for (const s of SIDES) {
+        for (const z of [-3.2, -10.8]) lampPanel(batch, kit, s * 4.2, h, z)
+        out.lamps.push({ x: s * 4, y: h - 0.8, z: cz, power: 32, reach: 21 })
+      }
+      break
+    }
+    case 'store': {
+      cargo(
+        [
+          [-2.2, -5.5],
+          [0.1, -5.6],
+          [2.3, -5.4],
+          [-2.3, -2.9],
+          [2.3, -2.8],
+        ],
+        0.8,
+      )
+      lampPanel(batch, kit, 0, h, -d / 2)
+      out.lamps.push({ x: 0, y: h - 0.5, z: -d / 2, power: 20, reach: 12 })
+      break
+    }
+  }
+}
+
+// ---------------------------------------------------------------- 区画（通路と部屋をつないだものと、突き当たりのゲート）
 
 export type Sector = {
   group: Group
@@ -636,15 +957,17 @@ export type Sector = {
   status: Mesh[]
   /** 扉の上の表示と、端末の画面。材質は、近づいたときに作る */
   sign: Mesh
-  screen: Mesh
+  screens: Mesh[]
+  /** ぶつかるものと明かり。位置は、世界の位置 */
   solids: Solid[]
+  lamps: Lamp[]
+  dispose: () => void
 }
 
 const SCREEN_SIZE: Point = [0.82, 0.5125]
 
-/** 区画を作る道具。種類ごとの形は 1 度だけ作り、区画どうしで使い回す */
+/** 区画を作る道具。扉や画面の形は 1 度だけ作り、区画どうしで使い回す */
 export function createSectors(kit: Kit) {
-  const templates = new Map<Variant, Template>()
   const doorParts = SIDES.map((s) => {
     const points: Point[] = [
       [0, 0],
@@ -652,7 +975,7 @@ export function createSectors(kit: Kit) {
       [s * DOOR_WIDTH, DOOR_HEIGHT],
       [0, DOOR_HEIGHT],
     ]
-    const leaf = extrude(points, null, 0.2, 0.1, 0.012)
+    const leaf = extrude(points, [], 0.2, 0.1, 0.012)
     const position = leaf.getAttribute('position')
     const uv = leaf.getAttribute('uv')
     for (let i = 0; i < position.count; i++) uv.setXY(i, 1 - Math.abs(position.getX(i)) / DOOR_WIDTH, position.getY(i) / DOOR_HEIGHT)
@@ -666,8 +989,7 @@ export function createSectors(kit: Kit) {
     return { leaf, plate: plate.build()[0].geometry, lock: lock.build()[0].geometry }
   })
   const bars = new Batch()
-  for (const front of SIDES)
-    for (const s of SIDES) bars.add(kit.red, box(0.085, 1.7, 0.03, [s * 1.76, 1.45, -SPAN + front * (BULK / 2 + 0.05)]), 0)
+  for (const front of SIDES) for (const s of SIDES) bars.add(kit.red, box(0.085, 1.7, 0.03, [s * 1.76, 1.45, front * (BULK / 2 + 0.05)]), 0)
   const barGeometry = bars.build()[0].geometry
   const screenGeometry = new PlaneGeometry(...SCREEN_SIZE)
   const signGeometry = new PlaneGeometry(1.5, 0.3)
@@ -676,44 +998,78 @@ export function createSectors(kit: Kit) {
 
   return {
     blank,
-    /** n 番目の区画。区画の入口を原点にして作るので、group を置きたい場所へ動かして使う */
-    create(n: number): Sector {
-      const variant = VARIANTS[n % VARIANTS.length]
-      const template = templates.get(variant) ?? buildSector(kit, variant)
-      templates.set(variant, template)
-      const group = meshes(template.parts)
+    /** 区画 1 つ分の形を作る。同じ材質の形は、区画ごとに 1 つにまとめる */
+    create({ pieces, gate }: Stage): Sector {
+      const batch = new Batch()
+      const solids: Solid[] = []
+      const lamps: Lamp[] = []
+      const put = (at: Place, build: (out: Extras) => void) => {
+        const out: Extras = { solids: [], lamps: [] }
+        batch.within([at.x, 0, at.z], yawOf(at.q), () => build(out))
+        solids.push(...out.solids.map((solid) => ({ ...worldOf(at, solid.x, solid.z), r: solid.r })))
+        lamps.push(...out.lamps.map((lamp) => ({ ...lamp, ...worldOf(at, lamp.x, lamp.z) })))
+      }
+      for (const piece of pieces) {
+        switch (piece.kind) {
+          case 'tube':
+            put(piece.at, (out) => tubeInto(batch, kit, out, piece))
+            break
+          case 'room':
+            put(piece.at, (out) => roomInto(batch, kit, out, piece))
+            break
+        }
+      }
+      // ゲート: 隔壁と、その手前の端末。来た側を +z として作る
+      put(gate.at, (out) => {
+        bulkhead(batch, kit, 0)
+        batch.add(kit.hazard, label([0, 0.009, 1.15], [0, 1, 0], [0, 0, -1], 3.2, 0.32), 0.5)
+        for (const terminal of gate.terminals) {
+          batch.within([terminal.x, 0, terminal.z], terminal.turn, () => {
+            for (const [material, geometry, tile] of terminalParts(kit)) batch.add(material, geometry, tile)
+          })
+          out.solids.push({ x: terminal.x, z: terminal.z, r: 0.52 })
+        }
+      })
+      const parts = batch.build()
+      const group = meshes(parts)
+
+      const rig = new Group()
+      rig.position.set(gate.at.x, 0, gate.at.z)
+      rig.rotation.y = yawOf(gate.at.q)
+      group.add(rig)
       const status: Mesh[] = []
       const hang = ({ leaf, plate, lock }: (typeof doorParts)[number]) => {
         const mesh: Mesh = new Mesh(leaf, kit.door)
-        mesh.position.set(0, 0, -SPAN)
         mesh.castShadow = mesh.receiveShadow = true
         mesh.add(new Mesh(plate, kit.steel))
         const light = new Mesh(lock, kit.red)
         mesh.add(light)
         status.push(light)
-        group.add(mesh)
+        rig.add(mesh)
         return mesh
       }
       const doors: [Mesh, Mesh] = [hang(doorParts[0]), hang(doorParts[1])]
       const bar = new Mesh(barGeometry, kit.red)
-      group.add(bar)
+      rig.add(bar)
       status.push(bar)
       const sign = new Mesh(signGeometry, blank)
-      sign.position.set(0, 3.12, -SPAN + BULK / 2 + 0.06)
-      group.add(sign)
-      const stand = new Group()
-      stand.position.set(...TERMINAL)
-      stand.rotation.y = TERMINAL_TURN
-      const screen = new Mesh(screenGeometry, blank)
-      screen.position.set(0, 1.42, -0.02)
-      screen.rotation.x = -0.22
-      screen.translateZ(0.053)
-      stand.add(screen)
-      group.add(stand)
-      return { group, doors, status, sign, screen, solids: template.solids }
+      sign.position.set(0, 3.12, BULK / 2 + 0.06)
+      rig.add(sign)
+      const screens = gate.terminals.map((terminal) => {
+        const stand = new Group()
+        stand.position.set(terminal.x, 0, terminal.z)
+        stand.rotation.y = terminal.turn
+        const screen = new Mesh(screenGeometry, blank)
+        screen.position.set(0, 1.42, -0.02)
+        screen.rotation.x = -0.22
+        screen.translateZ(0.053)
+        stand.add(screen)
+        rig.add(stand)
+        return screen
+      })
+      return { group, doors, status, sign, screens, solids, lamps, dispose: () => parts.forEach((part) => part.geometry.dispose()) }
     },
     dispose() {
-      for (const template of templates.values()) for (const part of template.parts) part.geometry.dispose()
       for (const geometry of shared) geometry.dispose()
       blank.dispose()
     },
@@ -724,17 +1080,6 @@ export function createSectors(kit: Kit) {
 export function slideDoors(sector: Sector, open: number) {
   sector.doors[0].position.x = -open * DOOR_SLIDE
   sector.doors[1].position.x = open * DOOR_SLIDE
-}
-
-/** いちばん手前の行き止まり。出発する区画のうしろを、開かない扉でふさぐ */
-export function createEndcap(kit: Kit) {
-  const batch = new Batch()
-  bulkhead(batch, kit, 0)
-  batch.add(kit.door, box(DOORWAY * 2, 2.84, 0.2, [0, 1.42, 0]), 1.42, [1.3, 0])
-  batch.add(kit.hull, box(HALF * 2 + 0.2, HEIGHT + 0.2, 0.1, [0, HEIGHT / 2, BULK / 2 + 0.05]), 1.5)
-  for (const s of SIDES) batch.add(kit.red, box(0.085, 1.7, 0.03, [s * 1.76, 1.45, -BULK / 2 - 0.05]), 0)
-  const parts = batch.build()
-  return { group: meshes(parts), dispose: () => parts.forEach((part) => part.geometry.dispose()) }
 }
 
 // ---------------------------------------------------------------- メインコアの部屋
@@ -759,7 +1104,7 @@ function starGeometry(size: number) {
     const angle = (i / 10) * Math.PI * 2 + Math.PI / 2
     points.push([Math.cos(angle) * r, Math.sin(angle) * r])
   }
-  return extrude(points, null, size * 0.3, size * 0.15, size * 0.06)
+  return extrude(points, [], size * 0.3, size * 0.15, size * 0.06)
 }
 
 /** メインコアの部屋。部屋の入口（最後の隔壁の真ん中）を原点にして作る。trophy なら、制御盤の代わりに星を飾る台を置く */
@@ -780,7 +1125,7 @@ export function createHall(kit: Kit, trophy: boolean): Hall {
     [half, height],
     [-half, height],
   ]
-  batch.add(kit.hull, extrude(front, section(-0.02), 0.3, near), 2)
+  batch.add(kit.hull, extrude(front, [section(-0.02)], 0.3, near), 2)
   for (const s of SIDES) {
     batch.add(kit.hull, face([s * half, 0, near], [s * half, 0, far], [s * half, height, far], [s * half, height, near], [-s, 0, 0]), 2)
     batch.add(kit.dado, box(0.14, 1.2, depth, [s * (half - 0.07), 0.6, -depth / 2]), 1.2)
@@ -798,12 +1143,12 @@ export function createHall(kit: Kit, trophy: boolean): Hall {
     [view.x, view.y1],
     [-view.x, view.y1],
   ]
-  batch.add(kit.hull, extrude(front, back, 0.5, far), 2)
+  batch.add(kit.hull, extrude(front, [back], 0.5, far), 2)
   batch.add(
     kit.steel,
     extrude(
       back.map(([x, y]): Point => [x * 1.03, y + Math.sign(y - 3) * 0.14]),
-      back,
+      [back],
       0.62,
       far + 0.06,
     ),
@@ -935,24 +1280,29 @@ export function createHall(kit: Kit, trophy: boolean): Hall {
 
 // ---------------------------------------------------------------- 窓の外
 
-/** 窓の外の星空と惑星。向きは −x（通路の左の窓の外）。メインコアの部屋では、回して奥の窓の外に置く */
+/**
+ * 窓の外の星空と惑星。惑星は北（−z）の低い所、月は西に置く。
+ * 見る人と同じ位置へ動かして使う。遠くにあるものなので、歩いても見える向きが変わらないようにするため
+ */
 export function createOutside(kit: Kit) {
   const group = new Group()
-  const sky = new PlaneGeometry(1500, 750)
+  const sky = new CylinderGeometry(700, 700, 1100, 48, 1, true)
   const globe = new PlaneGeometry(330, 330)
-  const far = new Mesh(sky, kit.space)
-  far.position.set(-420, 30, 0)
-  far.rotation.y = Math.PI / 2
+  const small = new PlaneGeometry(74, 74)
   const world = new Mesh(globe, kit.planet)
-  world.position.set(-400, -92, -70)
-  world.rotation.y = Math.PI / 2
+  world.position.set(70, -92, -400)
   world.renderOrder = 1
-  group.add(far, world)
+  const moon = new Mesh(small, kit.moon)
+  moon.position.set(-520, 86, 150)
+  moon.rotation.set(0, Math.PI / 2, 0.5)
+  moon.renderOrder = 1
+  group.add(new Mesh(sky, kit.space), world, moon)
   return {
     group,
     dispose() {
       sky.dispose()
       globe.dispose()
+      small.dispose()
     },
   }
 }

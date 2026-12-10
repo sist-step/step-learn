@@ -21,7 +21,8 @@ import { dateInputToUnix, dateTimeInputToUnix, isDateInput, isDateTimeInput } fr
 import { checkPassword } from './password'
 import { isMediaFile, isOpenableFile } from './preview'
 import { PUBLICATION_STATUSES } from '../features/publication/publication'
-import { QUIZ_LOOKS, readQuizForm } from '../features/quiz/quiz'
+import { PLAY_OPS } from '../features/quiz/play'
+import { DEFAULT_TIME_LIMIT, QUIZ_LOOKS, QUIZ_TIME_LIMITS, readQuizForm } from '../features/quiz/quiz'
 import { readRestrictionForm } from './restriction'
 import {
   COMPLETIONS,
@@ -83,6 +84,12 @@ const flag = () =>
   z.pipe(
     hidden(1),
     z.transform((s: string) => (s === '1' ? 1 : 0)),
+  )
+
+const timeLimit = () =>
+  z.pipe(
+    choice(QUIZ_TIME_LIMITS, `${DEFAULT_TIME_LIMIT}`),
+    z.transform((s: (typeof QUIZ_TIME_LIMITS)[number]) => Number(s)),
   )
 
 const username = () => z.pipe(z.pipe(text('ユーザー名', 100), z.transform(normalizeUsername)), z.string().check(rule(checkUsername)))
@@ -381,6 +388,8 @@ const itemEdit = z
     pass_percent: z.optional(percent('合格にする正解の割合', 1)),
     show_answers: flag(),
     look: choice(QUIZ_LOOKS, 'plain'),
+    multi: flag(),
+    time_limit: timeLimit(),
     // 問いごとの誤りを外側の object で出すのは、questions と同じく、問いの入力欄に出せるようにするため
     survey_questions: z.transform((v: unknown) => readSurveyForm(typeof v === 'string' ? v : '')),
     anonymous: flag(),
@@ -542,6 +551,8 @@ const extraQuiz = z
     pass_percent: z.optional(percent('合格にする正解の割合', 1)),
     show_answers: flag(),
     look: choice(QUIZ_LOOKS, 'plain'),
+    multi: flag(),
+    time_limit: timeLimit(),
   })
   .check(
     z.superRefine((v, ctx) => {
@@ -701,6 +712,9 @@ const regrade = z.object({ submission: id() })
 /** 教師が小テストの記述を採点するフォーム。q は問題の目印、verdict は正解（right）か不正解（wrong） */
 const quizGrade = z.object({ attempt: id(), q: hidden(32), verdict: z.enum(['right', 'wrong']) })
 
+/** マルチプレイの小テストを、教師が進める操作（features/quiz/play.ts の PLAY_OPS） */
+const quizPlay = z.object({ op: z.enum(PLAY_OPS) })
+
 /** 教師が判定を変えるフォーム。制約ごとの判定は verdict_0・verdict_1… の名前で送られ、数が提出ごとに違うので、ハンドラで読む */
 const codeVerdicts = z.looseObject({ submission: id() })
 
@@ -809,6 +823,7 @@ const FORMS = {
   codeTrial,
   regrade,
   quizGrade,
+  quizPlay,
   treeUpload,
   treeRemove,
   publicationUpload,
