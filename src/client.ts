@@ -13,7 +13,8 @@ import './features/quiz/client'
 import './features/survey/client'
 import { lockdownHooks, refreshLockdownScreens } from './features/lockdown/client'
 import './client/datetime'
-import { initMascots, initWalkers } from './client/mascot'
+import { initMascots } from './client/mascot'
+import { initWalkers } from './client/mascot-walker'
 import { aiDocked, aiHooks, initAiPanel, setAiOpen } from './features/ai/client'
 import { initAgentModelPickers } from './features/agent/client'
 import { initBulkPreview } from './features/admin/client'
@@ -1242,7 +1243,7 @@ document.addEventListener('submit', async (e) => {
 // --- 目次（data-toc）で、いま表示している節のリンクを強調する
 function updateToc() {
   const toc = document.querySelector('[data-toc]')
-  // 目次が帯か横かを使う側（CSS の scroll-padding-top と client/mascot.ts の壁）がそれぞれ画面の幅から決めないのは、切り替えの条件を変えたときに片方だけ古いまま残るため
+  // 目次が帯か横かを使う側（CSS の scroll-padding-top と client/mascot-walker.ts の壁）がそれぞれ画面の幅から決めないのは、切り替えの条件を変えたときに片方だけ古いまま残るため
   document.documentElement.toggleAttribute('data-toc-side', !!toc && getComputedStyle(toc).flexDirection === 'column')
   if (!toc) return
   const links = $$<HTMLAnchorElement>('a[href^="#"]', toc)

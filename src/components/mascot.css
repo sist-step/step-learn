@@ -1,4 +1,5 @@
 /* ===== マスコット */
+/* 体・腕・足・目・小物の動きをここに書かないのは、client/mascot-engine.ts が data-* を読んで、すべてのマスコットを同じ仕組みで動かすため。ここには絵（色・形・どの部品を出すか）と、動かす軸だけを置く */
 .mascot {
   /* 輪と頬をテーマのトークン（--accent・--danger）から取らないのは、見た目を変えてもマスコットは同じ色のままにするため */
   --mascot-ink: var(--text);
@@ -7,6 +8,8 @@
   --mascot-eye: var(--art-deep);
   --mascot-cheek: rgb(229 72 77 / 0.4);
   --mascot-stand-text: var(--surface);
+  --mascot-book: var(--warning);
+  --mascot-mug: var(--danger);
   display: inline-flex;
   align-items: flex-start;
   gap: 8px;
@@ -52,150 +55,22 @@
 
 .mascot-eyes-open { transform-origin: 100px 104px; transition: transform 0.25s; }
 .mascot[data-mood='surprised'] .mascot-eyes-open { transform: scale(1.25); }
-.mascot-blink { transform-origin: 100px 104px; transition: transform 0.07s ease-in; }
-.mascot[data-blink] .mascot-blink { transform: scaleY(0.1); }
 
-/* ----- 視線（data-look / data-glance） */
-.mascot-gaze { transition: transform 0.3s ease-out, translate 0.22s ease-out; }
-.mascot[data-glance='left'] .mascot-gaze { translate: -3px 0; }
-.mascot[data-glance='right'] .mascot-gaze { translate: 3px 0; }
-.mascot[data-glance='up'] .mascot-gaze { translate: 0 -3px; }
-.mascot[data-glance='down'] .mascot-gaze { translate: 0 2px; }
-.mascot[data-look='left'] .mascot-gaze { transform: translateX(-4px); }
-.mascot[data-look='right'] .mascot-gaze { transform: translateX(4px); }
-.mascot[data-look='up'] .mascot-gaze { transform: translateY(-4px); }
-
-/* ----- ポーズ（data-pose） */
-.mascot-arm { transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1); }
+/* ----- 動かす軸。動かすのは client/mascot-engine.ts で、表情の transform と打ち消し合わないように translate / rotate / scale を書く */
+.mascot-actor { transform-origin: 100px 188px; }
 .mascot-arm-l { transform-origin: 46px 124px; }
 .mascot-arm-r { transform-origin: 154px 124px; }
-.mascot[data-pose='wave'] .mascot-arm-r { animation: mascot-wave 0.45s ease-in-out infinite alternate; }
-.mascot[data-pose='greet'] .mascot-arm-r { animation: mascot-greet 2.4s 0.3s ease-in-out both; }
-.mascot[data-pose='cheer'] .mascot-arm-l { transform: rotate(105deg); animation: mascot-cheer-l 0.5s ease-in-out infinite alternate; }
-.mascot[data-pose='cheer'] .mascot-arm-r { transform: rotate(-105deg); animation: mascot-cheer-r 0.5s ease-in-out infinite alternate; }
-.mascot[data-pose='point'] .mascot-arm-r { transform: rotate(-70deg); }
-.mascot[data-pose='raise'] .mascot-arm-r { transform: rotate(-120deg); }
-.mascot[data-pose='open'] .mascot-arm-l { transform: rotate(55deg); }
-.mascot[data-pose='open'] .mascot-arm-r { transform: rotate(-55deg); }
-
-/* ----- 動き（data-motion） */
-.mascot-body { transform-origin: 100px 188px; }
-.mascot[data-motion='float'] .mascot-body { animation: mascot-float 2.4s ease-in-out infinite alternate; }
-.mascot[data-motion='bounce'] .mascot-body { animation: mascot-bounce 0.7s ease-in-out infinite; }
-.mascot[data-motion='hop'] .mascot-body { animation: mascot-hop 1.4s ease-in-out infinite; }
-.mascot[data-motion='wiggle'] .mascot-body { animation: mascot-wiggle 0.5s ease-in-out infinite alternate; }
-.mascot[data-motion='nod'] .mascot-body { animation: mascot-nod 1.8s ease-in-out infinite; }
-.mascot[data-motion='tilt'] .mascot-body { animation: mascot-tilt 2.2s ease-in-out infinite alternate; }
-.mascot[data-motion='shake'] .mascot-body { animation: mascot-shake 1.8s ease-in-out infinite; }
-.mascot[data-mood='sleepy'] .mascot-zzz text { animation: mascot-zzz 2.4s ease-out infinite; }
-.mascot[data-mood='sleepy'] .mascot-zzz text:last-child { animation-delay: 1.2s; }
-
-/* ----- パーツの小さな動き */
-/* transform ではなく個別の変形プロパティで動かすのは、表情・ポーズ・視線が transform を使っていて、上書きせずに重ねるため */
-.mascot-mouths { transform-origin: 100px 121px; }
-.mascot[data-talking]:not([data-hush]) .mascot-mouths { animation: mascot-talk 0.5s ease-in-out infinite; }
-.mascot-svg .mascot-cheek { transform-box: fill-box; transform-origin: center; animation: mascot-cheek 3.1s ease-in-out infinite alternate; }
-.mascot-arm-l { animation: mascot-sway 2.3s ease-in-out infinite alternate; }
-.mascot-bracket { animation: mascot-ear 1.7s ease-in-out infinite alternate; }
-
-/* ----- 気まぐれな動き（data-quirk） */
-/* .mascot-body ではなく外側の .mascot-actor で動かすのは、data-motion のアニメーションを止めずに重ねるため */
-.mascot-actor { transform-origin: 100px 188px; }
+.mascot-leg-l { transform-origin: 88px 160px; }
+.mascot-leg-r { transform-origin: 112px 160px; }
 .mascot-foot-r { transform-origin: 106px 186px; }
-.mascot[data-quirk='hop'] .mascot-actor { animation: mascot-q-hop 0.9s ease-out; }
-.mascot[data-quirk='lean-l'] .mascot-actor { animation: mascot-q-lean 1.4s ease-in-out; }
-.mascot[data-quirk='lean-r'] .mascot-actor { animation: mascot-q-lean 1.4s ease-in-out reverse; }
-.mascot[data-quirk='squish'] .mascot-actor { animation: mascot-q-squish 0.7s ease-out; }
-.mascot[data-quirk='peek'] .mascot-actor { animation: mascot-q-peek 1.6s ease-in-out; }
-.mascot[data-quirk='tap'] .mascot-foot-r { animation: mascot-q-tap 0.4s ease-in-out 3; }
-
-@keyframes mascot-talk {
-  0%, 100% { scale: 1; }
-  18% { scale: 1 0.45; }
-  34% { scale: 1.05 1.15; }
-  52% { scale: 1 0.7; }
-  70% { scale: 1.03 1.05; }
-  84% { scale: 1 0.5; }
-}
-@keyframes mascot-cheek { from { scale: 1; } to { scale: 1.18 1.12; } }
-@keyframes mascot-sway { from { rotate: -6deg; } to { rotate: 8deg; } }
-@keyframes mascot-ear { from { translate: 0 0; } to { translate: 1.5px -2px; } }
-@keyframes mascot-q-hop {
-  0%, 100% { transform: none; }
-  18% { transform: translateY(2px) scale(1.06, 0.92); }
-  45% { transform: translateY(-18px) scale(0.95, 1.06); }
-  72% { transform: scale(1.07, 0.92); }
-  86% { transform: scale(0.98, 1.02); }
-}
-@keyframes mascot-q-lean { 0%, 100% { transform: none; } 25%, 70% { transform: rotate(-10deg); } }
-@keyframes mascot-q-squish {
-  0%, 100% { transform: none; }
-  20% { transform: scale(1.1, 0.88); }
-  45% { transform: scale(0.94, 1.07); }
-  70% { transform: scale(1.03, 0.97); }
-}
-@keyframes mascot-q-peek {
-  0%, 100% { transform: none; }
-  20%, 40% { transform: translateX(-6px) rotate(-6deg); }
-  60%, 80% { transform: translateX(6px) rotate(6deg); }
-}
-@keyframes mascot-q-tap { 0%, 100% { rotate: 0deg; } 50% { rotate: -16deg; } }
-@keyframes mascot-wave { from { transform: rotate(-95deg); } to { transform: rotate(-125deg); } }
-@keyframes mascot-greet {
-  0%, 85%, 100% { transform: none; }
-  14%, 34%, 54% { transform: rotate(-95deg); }
-  24%, 44%, 64% { transform: rotate(-125deg); }
-  72% { transform: rotate(-105deg); }
-}
-@keyframes mascot-cheer-l { from { transform: rotate(98deg); } to { transform: rotate(115deg); } }
-@keyframes mascot-cheer-r { from { transform: rotate(-98deg); } to { transform: rotate(-115deg); } }
-@keyframes mascot-float { from { transform: rotate(-3deg); } to { transform: translateY(-12px) rotate(3deg); } }
-@keyframes mascot-bounce { 0%, 100% { transform: scale(1.04, 0.94); } 50% { transform: translateY(-8px) scale(0.97, 1.03); } }
-@keyframes mascot-hop {
-  0%, 40%, 90%, 100% { transform: none; }
-  50% { transform: scale(1.06, 0.9); }
-  65% { transform: translateY(-22px) scale(0.96, 1.05); }
-  80% { transform: scale(1.06, 0.92); }
-}
-@keyframes mascot-wiggle { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
-@keyframes mascot-nod {
-  0%, 30%, 60%, 100% { transform: none; }
-  15%, 45% { transform: translateY(6px) scale(1.03, 0.95); }
-}
-@keyframes mascot-tilt { from { transform: rotate(-9deg); } to { transform: translateY(-4px) rotate(-4deg); } }
-@keyframes mascot-shake {
-  0%, 40%, 100% { transform: none; }
-  8%, 24% { transform: rotate(-5deg); }
-  16%, 32% { transform: rotate(5deg); }
-}
-@keyframes mascot-zzz { from { opacity: 0; transform: translate(0, 4px); } 30% { opacity: 1; } to { opacity: 0; transform: translate(6px, -8px); } }
-
-/* ----- 歩く（data-motion='walk'） */
-/* 足を上げるだけで前後に振らないのは、正面向きの絵で足を回すと開脚して見えるため */
-.mascot { --mascot-step: 0.56s; }
-.mascot-leg-l { transform-origin: 88px 180px; }
-.mascot-leg-r { transform-origin: 112px 180px; }
-.mascot[data-motion='walk'] .mascot-body { animation: mascot-waddle calc(var(--mascot-step) * 2) linear infinite; }
-.mascot[data-motion='walk'] .mascot-leg-l { animation: mascot-step calc(var(--mascot-step) * 2) ease-in-out infinite; }
-.mascot[data-motion='walk'] .mascot-leg-r { animation: mascot-step calc(var(--mascot-step) * 2) calc(var(--mascot-step) * -1) ease-in-out infinite; }
-.mascot[data-motion='walk'] .mascot-arm-l { animation: mascot-arm-swing calc(var(--mascot-step) * 2) ease-in-out infinite; }
-.mascot[data-motion='walk'] .mascot-arm-r { animation: mascot-arm-swing calc(var(--mascot-step) * 2) calc(var(--mascot-step) * -1) ease-in-out infinite; }
-.mascot[data-motion='walk'] .mascot-bracket { animation-duration: var(--mascot-step); }
-@keyframes mascot-waddle {
-  0%, 100% { transform: translateY(-2px) rotate(0deg); }
-  25% { transform: translateY(1px) rotate(4deg); }
-  50% { transform: translateY(-2px) rotate(0deg); }
-  75% { transform: translateY(1px) rotate(-4deg); }
-}
-@keyframes mascot-step {
-  0%, 50%, 100% { translate: 0 0; }
-  22% { translate: 0 -7px; }
-  32% { translate: 0 -5px; }
-}
-@keyframes mascot-arm-swing { 0%, 100% { rotate: -10deg; } 50% { rotate: 12deg; } }
+.mascot-blink { transform-origin: 100px 104px; }
+.mascot-mouths { transform-origin: 100px 121px; }
+.mascot-svg .mascot-cheek { transform-box: fill-box; transform-origin: center; }
+.mascot-prop-book { transform-origin: 100px 174px; }
+.mascot-prop-mug { transform-origin: 170px 150px; }
+.mascot-prop-notes text { transform-box: fill-box; transform-origin: center; }
 
 /* ----- 小物（data-prop） */
-.mascot { --mascot-book: var(--warning); --mascot-mug: var(--danger); }
 .mascot-prop { display: none; }
 .mascot[data-prop='laptop'] .mascot-prop-laptop,
 .mascot[data-prop='book'] .mascot-prop-book,
@@ -205,64 +80,21 @@
 .mascot-laptop-lid, .mascot-laptop-base { fill: var(--mascot-ink); }
 .mascot-laptop-logo { fill: none; stroke: var(--mascot-ring); stroke-width: 3.5; }
 .mascot-code { fill: var(--mascot-ink); font-weight: 800; font-size: 17px; font-family: ui-monospace, monospace; }
-.mascot-code text { animation: mascot-code 2.4s ease-out infinite; }
-.mascot-code text:nth-child(2) { animation-delay: 0.8s; }
-.mascot-code text:nth-child(3) { animation-delay: 1.6s; }
-.mascot[data-prop='laptop'] .mascot-face { animation: mascot-glow 1.8s ease-in-out infinite alternate; }
+.mascot[data-prop='laptop'] .mascot-face { fill: color-mix(in srgb, var(--mascot-ring) calc(var(--mascot-glow, 0) * 20%), var(--mascot-face)); }
 .mascot-book-cover { fill: var(--mascot-book); stroke: var(--mascot-ink); stroke-width: 2.5; stroke-linejoin: round; }
 .mascot-book-spine { fill: none; stroke: var(--mascot-ink); stroke-width: 2.5; }
 .mascot-book-pages { fill: none; stroke: var(--mascot-face); stroke-width: 4; stroke-linejoin: round; }
-.mascot-prop-book { transform-origin: 100px 174px; animation: mascot-book 3.2s ease-in-out infinite; }
-.mascot[data-prop='book'] .mascot-eyes-open { animation: mascot-read 1.6s ease-in-out infinite; }
 .mascot-mug { fill: var(--mascot-mug); stroke: var(--mascot-ink); stroke-width: 2.5; }
 .mascot-mug-handle { fill: none; stroke: var(--mascot-ink); stroke-width: 3; }
-.mascot-steam { fill: none; stroke: var(--mascot-ink); stroke-width: 2; stroke-linecap: round; opacity: 0; animation: mascot-steam 2s ease-out infinite; }
-.mascot-steam + .mascot-steam { animation-delay: 1s; }
+.mascot-steam { fill: none; stroke: var(--mascot-ink); stroke-width: 2; stroke-linecap: round; }
 .mascot-magnifier-handle { fill: none; stroke: var(--mascot-ink); stroke-width: 6; stroke-linecap: round; }
 .mascot-magnifier-glass { fill: color-mix(in srgb, var(--mascot-face) 55%, transparent); stroke: var(--mascot-ink); stroke-width: 3.5; }
 .mascot-magnifier-shine { fill: none; stroke: var(--mascot-face); stroke-width: 2.5; stroke-linecap: round; }
 .mascot-prop-notes { fill: var(--mascot-ink); font-size: 22px; font-weight: 700; }
-.mascot-prop-notes text { opacity: 0; animation: mascot-note 1.8s ease-out infinite; }
-.mascot-prop-notes text:nth-child(2) { animation-delay: 0.45s; }
-.mascot-prop-notes text:nth-child(3) { animation-delay: 0.9s; }
-.mascot-prop-notes text:nth-child(4) { animation-delay: 1.35s; }
+/* 立ちのぼるもの（コードの記号・湯気・音符・寝息）を最初は隠すのは、エンジンが 1 つずつ出すまで、全部が同じ場所に重なって見えるため */
+:is(.mascot-code, .mascot-prop-notes, .mascot-zzz) text, .mascot-steam { opacity: 0; }
 
-/* ----- 小物を使うポーズ・下を見る・足をぶらぶらさせる */
-.mascot[data-look='down'] .mascot-gaze { transform: translateY(4px); }
-.mascot[data-pose='type'] .mascot-arm-l { transform: rotate(-58deg); animation: mascot-type 0.32s ease-in-out infinite; }
-.mascot[data-pose='type'] .mascot-arm-r { transform: rotate(58deg); animation: mascot-type 0.32s 0.16s ease-in-out infinite; }
-.mascot[data-pose='hold'] .mascot-arm-l { transform: rotate(-50deg); animation: none; }
-.mascot[data-pose='hold'] .mascot-arm-r { transform: rotate(50deg); }
-.mascot[data-pose='sip'] .mascot-arm-r { animation: mascot-sip 4s ease-in-out infinite; }
-.mascot-prop-mug { transform-origin: 170px 150px; }
-.mascot[data-pose='sip'] .mascot-prop-mug { animation: mascot-sip-mug 4s ease-in-out infinite; }
-.mascot[data-motion='swing'] .mascot-leg-l { transform-origin: 88px 160px; animation: mascot-kick 1.6s ease-in-out infinite alternate; }
-.mascot[data-motion='swing'] .mascot-leg-r { transform-origin: 112px 160px; animation: mascot-kick 1.6s -0.8s ease-in-out infinite alternate; }
-@keyframes mascot-code {
-  0% { opacity: 0; translate: 0 6px; }
-  20% { opacity: 1; }
-  100% { opacity: 0; translate: 0 -34px; }
-}
-@keyframes mascot-glow { from { fill: var(--mascot-face); } to { fill: color-mix(in srgb, var(--mascot-face) 80%, var(--mascot-ring)); } }
-@keyframes mascot-book { 0%, 100% { rotate: -2deg; } 50% { rotate: 2deg; } }
-@keyframes mascot-read { 0%, 100% { translate: -3px 0; } 70% { translate: 3px 0; } 85% { translate: 3px 1px; } }
-@keyframes mascot-steam {
-  0% { opacity: 0; translate: 0 6px; }
-  30% { opacity: 0.6; }
-  100% { opacity: 0; translate: 0 -10px; }
-}
-@keyframes mascot-note {
-  0% { opacity: 0; translate: 0 8px; rotate: -10deg; }
-  25% { opacity: 1; }
-  100% { opacity: 0; translate: 0 -18px; rotate: 10deg; }
-}
-@keyframes mascot-type { 0%, 100% { rotate: 0deg; } 50% { rotate: -7deg; } }
-@keyframes mascot-sip { 0%, 30%, 100% { rotate: 0deg; } 45%, 70% { rotate: 112deg; } }
-@keyframes mascot-sip-mug { 0%, 30%, 100% { rotate: 0deg; } 45%, 70% { rotate: -112deg; } }
-@keyframes mascot-kick { from { rotate: -18deg; } to { rotate: 20deg; } }
-
-/* ----- 歩き回るマスコット（WalkingMascot） */
-/* 位置を left / top ではなく translate で動かすのは、毎フレーム動かしてもレイアウトを計算し直させないため */
+/* ----- 歩き回るマスコット（WalkingMascot）。位置は client/mascot-body.ts が translate で動かす */
 .mascot-walker {
   position: absolute;
   top: 0;
@@ -274,22 +106,8 @@
 }
 .mascot-walker:not([data-shown]) { visibility: hidden; opacity: 0; }
 .mascot-walker .mascot { display: block; pointer-events: auto; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
-.mascot-walker .mascot-svg { transform-origin: 50% 100%; transition: rotate 0.3s ease-out, translate 0.3s ease-out, scale 0.3s ease-out, transform-origin 0.3s ease-out; }
-.mascot-walker[data-sitting] .mascot-svg { translate: 0 6px; }
-.mascot-walker[data-heading='left'] .mascot-svg { rotate: -5deg; }
-.mascot-walker[data-heading='right'] .mascot-svg { rotate: 5deg; }
-.mascot-walker[data-state='pop'] .mascot-svg { animation: mascot-walker-pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
-.mascot-walker[data-state='bump'] .mascot-svg { animation: mascot-walker-bump 0.5s ease-out; }
 .mascot-walker[data-state='held'] { z-index: 15; }
 .mascot-walker[data-state='held'] .mascot { cursor: grabbing; }
-.mascot-walker[data-state='held'] .mascot-svg { animation: mascot-walker-dangle 0.9s ease-in-out infinite alternate; }
-.mascot-walker[data-state='drop'] { transition: translate 0.3s cubic-bezier(0.55, 0, 1, 0.45), opacity 0.3s; }
-.mascot-walker[data-state='drop'] .mascot-svg { animation: mascot-walker-drop 0.5s 0.25s ease-out; }
-.mascot-walker[data-state='crouch'] .mascot-svg { animation: mascot-walker-crouch 0.28s ease-out both; }
-.mascot-walker[data-state='jump'] .mascot-svg { animation: mascot-walker-stretch 0.4s ease-out both; }
-/* 宙返りで transform-origin を補間しないのは、回っている間に軸が動いて回り方がぶれるため */
-.mascot-walker[data-state='jump'][data-spin] .mascot-svg { transform-origin: 50% 50%; transition: none; animation: mascot-walker-spin 0.7s 0.1s cubic-bezier(0.4, 0, 0.3, 1) both; }
-.mascot-walker:is([data-state='land'], [data-state='arrive']) .mascot-svg { animation: mascot-walker-drop 0.5s ease-out; }
 /* 左右の空き（data-roaming）で足元の影を省かないのは、足場がなく、影がないと背景の上に浮いて見えるため */
 .mascot-walker::before {
   content: '';
@@ -306,13 +124,6 @@
   transition: opacity 0.3s;
 }
 .mascot-walker[data-roaming]:not([data-state='jump'], [data-state='held'])::before { opacity: 1; }
-/* 押されている間だけ位置を補間するのは、窓を一気に縮めたときに瞬間移動ではなく押し出されたように見せるため */
-/* 潰すのをアニメーションではなく transition にするのは、押されている間は潰れたままにして、離れたときに滑らかに戻すため */
-/* 壁の側を潰す起点にするのは、反対側を起点にすると潰れた分だけ壁から離れ、押されているように見えないため */
-.mascot-walker[data-state='pushed'] { transition: translate 0.18s ease-out, opacity 0.3s; }
-.mascot-walker[data-state='pushed'] .mascot-svg { scale: 0.8 1.08; transition-duration: 0.25s; transition-timing-function: cubic-bezier(0.3, 1.6, 0.5, 1); }
-.mascot-walker[data-pushed='right'] .mascot-svg { transform-origin: 100% 100%; rotate: 6deg; }
-.mascot-walker[data-pushed='left'] .mascot-svg { transform-origin: 0% 100%; rotate: -6deg; }
 .mascot-walker-heart {
   position: absolute;
   top: -4px;
@@ -322,36 +133,13 @@
   animation: mascot-walker-heart 1.1s ease-out both;
 }
 .mascot-walker-heart .icon { fill: currentColor; }
-@keyframes mascot-walker-pop {
-  0% { scale: 0.2 0.2; opacity: 0; }
-  60% { scale: 1.1 0.9; opacity: 1; }
-  80% { scale: 0.95 1.05; }
-}
-@keyframes mascot-walker-bump {
-  0%, 100% { scale: 1; }
-  25% { scale: 0.86 1.1; }
-  55% { scale: 1.08 0.94; }
-}
-@keyframes mascot-walker-dangle { from { rotate: -9deg; } to { rotate: 9deg; } }
-@keyframes mascot-walker-drop {
-  0%, 100% { scale: 1; }
-  30% { scale: 1.16 0.82; }
-  60% { scale: 0.94 1.06; }
-}
-@keyframes mascot-walker-crouch { to { scale: 1.14 0.8; } }
-@keyframes mascot-walker-stretch {
-  from { scale: 1.14 0.8; }
-  35% { scale: 0.86 1.16; }
-  to { scale: 1; }
-}
-@keyframes mascot-walker-spin { from { rotate: 0deg; } to { rotate: 360deg; } }
 @keyframes mascot-walker-heart {
   from { opacity: 0; transform: translate(var(--heart-x, -50%), 6px) scale(0.4); }
   25% { opacity: 1; transform: translate(var(--heart-x, -50%), -10px) scale(1.1); }
   to { opacity: 0; transform: translate(calc(var(--heart-x, -50%) + var(--heart-drift, 0px)), -40px) scale(0.9); }
 }
 
-/* ----- 遊び場（MascotYard）。足場の上辺を client.ts の WALKER_GROUNDS が読んで、WalkingMascot を歩かせる */
+/* ----- 遊び場（MascotYard）。足場の上辺を client/mascot-walker.ts の WALKER_GROUNDS が読んで、WalkingMascot を歩かせる */
 .mascot-yard { position: relative; height: 236px; }
 .mascot-yard-block { position: absolute; border: 1px solid var(--card-border); border-radius: 999px; box-shadow: var(--shadow-card); }
 /* 床を白い箱にしないのは、中身のない空のカードに見えるため。色を付けた細い板にして、足場だと分かるようにする */

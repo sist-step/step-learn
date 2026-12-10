@@ -94,6 +94,7 @@ src/moodle-mode/       Moodle モード。2 月の完全移行で消すので、
 | JSON を読めなければ null | `parseJson`（`lib/json.ts`） |
 | クライアントで要素を集める・JSON で送る・動きを減らす設定 | `$$` / `fetchJson` / `reducedMotion`（`client/dom.ts`） |
 | クライアントのトースト・確認 | `toast` / `confirmNear`（`client/core.ts`） |
+| マスコットに表情や動きを着せる・身ぶりをさせる・飛ばす | `wearMascot` / `playGesture`（`client/mascot-engine.ts`）/ `flyMascot`（`client/mascot-body.ts`） |
 
 - 種類ごとに分かれる処理は、`Record<種類, …>` か全部の `case` を書いた `switch` にする。`default` や三項演算子の最後に「残り全部」を受けさせない
 - export するのは、ほかのファイルが使うものだけ

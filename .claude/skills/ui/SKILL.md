@@ -121,7 +121,7 @@ Moodle モードの種類ごとの入力欄（`moodle-mode/extra-kinds.tsx`）�
 - 入力欄の角丸は `--radius-field`、ボタン・タブ・検索欄・Segmented はピル（`999px`）
 - 粗いポインター（`@media (max-width: 640px), (pointer: coarse)`）ではタップ領域を `--tap` 以上にする
 - ブレークポイントは既存の `max-width: 640px` / `900px` に合わせる。AI のパネルを開くと本文だけが狭くなるので、本文の中の組み替えは画面の幅ではなく `@container` で決める
-- マスコットは `transform` ではなく `translate` / `scale` / `rotate` で動かしている。表情やポーズの `transform` と打ち消し合わないように、動きを足すときも合わせる
+- マスコットの動きは CSS のアニメーションで書かず、`client/mascot-engine.ts` の定義（`POSES`・`MOTIONS`・`GESTURES` など）に足す。歩く・跳ぶなど居場所の動きは `client/mascot-body.ts` に足す。`mascot.css` に置くのは絵（色・形・どの部品を出すか）と動かす軸だけ
 - ダッシュボードに数字のタイルや大きなヒーローは置かない
 
 ## マークアップ
