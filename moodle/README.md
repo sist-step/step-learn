@@ -70,6 +70,7 @@ MOODLE_MIGRATE_URL=https://moodle.example.ac.jp MOODLE_MIGRATE_TOKEN=<トーク�
 | 機能 | 中身 |
 | --- | --- |
 | ログインの受け渡し | `login.php` が Moodle でログインさせてから（手動・Microsoft など、Moodle で使えるどの方式でもよい）、使い捨てのコード（60 秒・1 回だけ、PKCE 付き）を付けて STEP Learn の `/auth/moodle/callback` に戻す。STEP Learn は `local_steplearn_exchange_code` でコードをトークンに交換する |
+| アカウントの作成 | Microsoft などの OAuth 2 のログインで Moodle が作ったアカウント（ログインしていない人が作ったもの。管理者が作ったものは除く）を「作成待ち」（ユーザーの設定 `local_steplearn_signup`）にする。`local_steplearn_exchange_code` が作成待ちを伝えると、STEP Learn はセッションを始めずに作成画面（`/signup`）を出し、`local_steplearn_get_signup` の項目（姓・名と、Moodle がプロフィールの画面を出す必須の独自項目のうち、テキスト・テキストエリア・メニュー・チェックボックス）を入力してもらって `local_steplearn_complete_signup` で保存する。作成待ちの人が Moodle の画面を開くと STEP Learn の作成画面に移し、作成を終えた人が Moodle のプロフィールの画面に送られてきたら、セッションのユーザーを読み直して元の画面に戻す（Moodle はログイン中のセッションの氏名を読み直さないため）。7 日たっても作成しなかったアカウントは、定期タスク「STEP Learn の作成画面を終えなかったアカウントを削除する」（毎日 3 時台）が削除する |
 | ログアウト | `logout.php` が Moodle からもログアウトして STEP Learn のログイン画面に戻す。STEP Learn は Moodle のセッションと時刻をログアウトの通知の鍵で署名して渡し、署名がない（または正しくない）ときは、他のサイトから踏ませた強制ログアウトを防ぐため確認画面を出す。Moodle の画面でログアウトしたときは、STEP Learn に署名付きで知らせる（`user_loggedout` の監視）。時間切れや管理者による強制ログアウトは通知が来ないので、STEP Learn が 1 分おきに `local_steplearn_check_session` で Moodle のセッションが続いているかを確かめ、切れていればログアウトさせる（続いていれば Moodle のセッションも延長する） |
 | コースの変更の通知 | Moodle の画面でコースの内容を変えたら、STEP Learn に署名付きで知らせる（ログアウトと同じ通知先と鍵）。STEP Learn はそのコースのキャッシュを捨て、開いている画面に 10 秒ほどで出す。活動・セクション・コースの作成・変更・削除とリストアはイベントで、コース画面での並べ替え・表示の切り替え・削除は `after_course_content_updated` のフックで拾い、1 回の要求で変わったコースをまとめて、要求の終わりに 1 度だけ送る |
 | コースの情報 | `local_steplearn_get_my_courses` / `local_steplearn_get_course`。ロール・編集できるか・進捗・教師の名前・参加者数・コース画像をまとめて返す。`local_steplearn_get_other_courses` は、管理者（`moodle/course:view` を持つ人）に参加していないコースを同じ形で返す（コース一覧の「登録外も表示」）。`get_course` は、タイル（format_tiles）と折りたたみ型トピック（format_topcoll）のコースではその表示の設定も返す |
@@ -118,7 +119,9 @@ STEP Learn の「ファイル自動配布」のアイテムを、Moodle のコ�
    - ユーザー（例 `steplearn_service`）を作り、システムのコンテキストのロール（例「STEP Learn 交換」）を作って `local/steplearn:exchangecode` と `webservice/rest:use` を許可し、割り当てる
    - 外部サービス「STEP Learn exchange」の許可されたユーザーにこのアカウントを追加する
    - このアカウントのトークンを「STEP Learn exchange」で発行し（STEP Learn のサーバーの IP に制限するのがおすすめ）、STEP Learn の `MOODLE_EXCHANGE_TOKEN` に設定する
-5. Microsoft アカウントの利用者で、STEP Learn からログインできることを確かめる
+5. サイト管理 > サーバ > OAuth 2 サービス で Microsoft の発行者を編集し、「Require email verification」（メールの確認を必要とする）をオフにする。サイト管理 > プラグイン > 認証 > 認証の管理 の「Prevent account creation when authenticating」（認証時のアカウント作成を禁止する）もオフにしておく。アカウントがない人が Microsoft でログインすると、Moodle が画面を出さずにアカウントを作り、STEP Learn の作成画面で氏名を入力してもらう
+   - 日付・ソーシャルなど、STEP Learn の作成画面で入力できない種類の独自のプロフィール項目を必須にしていると、その項目だけは Moodle の画面を開いたときにプロフィールの画面で入力を求められる
+6. Microsoft アカウントの利用者で、STEP Learn からログインできることと、アカウントのない Microsoft アカウントで作成画面が出ることを確かめる
 
 利用者のトークンは、プラグインが外部サービス「STEP Learn」で発行します（利用者に `moodle/webservice:createtoken` を許可する必要はありません）。期限は Moodle の「トークンの有効期間」（`tokenduration`、既定 12 週間）に従い、切れると STEP Learn がログインし直させます（Moodle のセッションが残っていれば画面は出ません）。
 

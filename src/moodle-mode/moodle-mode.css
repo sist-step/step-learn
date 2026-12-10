@@ -8,6 +8,10 @@
 
 .moodle-note { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-sm); }
 
+.signup-name { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.field > .signup-check { display: flex; align-items: center; gap: 8px; min-height: var(--control-h); font-size: var(--fs-base); font-weight: 400; color: var(--text); }
+.signup-check > input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+
 .error-code { display: block; margin-top: 8px; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 
 /* ===== コースフォーマット: 共通 */

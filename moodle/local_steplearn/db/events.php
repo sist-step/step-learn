@@ -28,6 +28,10 @@ $observers = [
         'eventname' => '\core\event\user_loggedout',
         'callback' => '\local_steplearn\observer::user_loggedout',
     ],
+    [
+        'eventname' => '\core\event\user_created',
+        'callback' => '\local_steplearn\observer::user_created',
+    ],
     ...array_map(fn(string $eventname) => [
         'eventname' => $eventname,
         'callback' => '\local_steplearn\observer::course_changed',
