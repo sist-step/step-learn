@@ -1434,7 +1434,7 @@ const GameTake = ({ quiz, action }: { quiz: QuizView; action?: string }) => {
         <span class="qg-aim" aria-hidden="true" />
         {/* Esc などでマウスが外れたときのメニュー。マウスを閉じ込めている間は「やめる」を押せないので、ここにも置く */}
         <div class="qg-pause">
-          <p class="qg-pause-title">ひとやすみ</p>
+          <p class="qg-pause-title">一時停止中</p>
           <Button size="lg" variant="primary" icon="play" data-qg-resume>
             つづける
           </Button>
