@@ -21,7 +21,7 @@ import { takeItemMotion } from './features/courses/client'
 import { initMcpLive } from './features/mcp/client'
 import { initVideoPlayers } from './client/media'
 import { EASE_IN_OUT, arrivalScrollY, easeScrollTo, textStart, textStyle, type TextStyle } from './client/flight'
-import { $$, fetchJson, reducedMotion } from './client/dom'
+import { $$, fetchJson, flushStyle, reducedMotion } from './client/dom'
 
 // --- モバイルのメニュー
 document.addEventListener('click', (e) => {
@@ -102,7 +102,7 @@ function slideSegment(from: HTMLInputElement, to: HTMLInputElement) {
   toSpan.classList.remove('is-entering')
   toSpan.style.setProperty('--segment-from-left', `${f.left - t.left}px`)
   toSpan.style.setProperty('--segment-from-right', `${t.right - f.right}px`)
-  void toSpan.offsetWidth
+  flushStyle(toSpan)
   toSpan.classList.add('is-entering')
   toSpan.addEventListener('animationend', () => toSpan.classList.remove('is-entering'), { once: true })
 }
@@ -1566,7 +1566,7 @@ function flashAi(el: Element, mark: AiMark) {
   clearTimeout(timers.get(mark))
   el.classList.remove(`ai-${mark}`)
   // 付け直す前に描かせるのは、続けて変わったときに、光り始めからやり直させるため
-  void (el as HTMLElement).offsetWidth
+  flushStyle(el)
   el.classList.add(`ai-${mark}`)
   timers.set(
     mark,
@@ -1841,7 +1841,7 @@ function swapBody(next: HTMLElement) {
   // 差し替えの前に付けないのは、patch が新しいページに合わせて style 属性を消すため
   rail.style.setProperty('transition', 'none')
   // 次の描画を待たずにここで計算させ、戻すのも 2 フレーム後にするのは、View Transition の更新中は描画が止まっていて、新しい見た目を計算する前に戻すとその時点から transition が始まるため
-  void getComputedStyle(rail).transform
+  flushStyle(rail)
   requestAnimationFrame(() => requestAnimationFrame(() => rail.style.removeProperty('transition')))
 }
 
