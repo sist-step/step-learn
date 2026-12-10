@@ -19,7 +19,7 @@ import {
   type MeshStandardMaterial,
   type WebGLRenderer,
 } from 'three'
-import { $$ } from '../../client/dom'
+import { $$, flushStyle } from '../../client/dom'
 import { playLinks } from './play-link'
 import { createCrew } from './world-crew'
 import { BODY, HALL, HOP, createLayout, inside, worldOf, yawOf, type Spot } from './world-layout'
@@ -714,7 +714,7 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     if (message) message.textContent = 'ロックは外れなかった。答えを見直して、もう一度ためそう。'
     panel.classList.remove('is-denied')
     // 続けてまちがえたときにも、もう一度ゆらす
-    void panel.offsetWidth
+    flushStyle(panel)
     panel.classList.add('is-denied')
   }
   root.addEventListener('qg:wrong', onWrong)

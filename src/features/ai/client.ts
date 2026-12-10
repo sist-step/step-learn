@@ -10,7 +10,7 @@ import { renderMarkdown } from '../../lib/markdown'
 import { AI_PANEL_DOCKED, setSetting } from '../../lib/settings'
 import { carriesFiles, confirmNear, dropZoneOf, toast } from '../../client/core'
 import { initMascots } from '../../client/mascot'
-import { $$, fetchJson, reducedMotion } from '../../client/dom'
+import { $$, fetchJson, flushStyle, reducedMotion } from '../../client/dom'
 
 // --- AI アシスタントのパネル（features/ai/components/ai-panel.tsx）
 
@@ -1207,7 +1207,7 @@ function showNextAiCard() {
   const target = (topSeen && card.querySelector<HTMLElement>(AI_CARD_EDGES.bottom)) || card
   target.scrollIntoView({ behavior, block: topSeen ? 'end' : 'start' })
   card.classList.remove('is-unseen-target')
-  void card.offsetWidth
+  flushStyle(card)
   card.classList.add('is-unseen-target')
   card.addEventListener('animationend', () => card.classList.remove('is-unseen-target'), { once: true })
 }
