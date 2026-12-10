@@ -1,3 +1,4 @@
+import type { FC } from 'hono/jsx'
 import {
   AddSectionButton,
   CourseHeader,
@@ -19,7 +20,7 @@ import {
 import { Button, IconButton } from '../components/button'
 import { Card, LinkCard } from '../components/card'
 import { cx } from '../components/cx'
-import { FileField, SegmentedControl, SelectField, TextAreaField, TextField, validateWith } from '../components/form'
+import { FileField, FormField, SegmentedControl, SelectField, TextAreaField, TextField, validateWith } from '../components/form'
 import { Icon, type IconName } from '../components/icons'
 import { AppShell, AuthShell } from '../components/layout'
 import { Markdown } from '../components/markdown'
@@ -39,6 +40,7 @@ import { MAX_FILE_SIZE } from '../lib/storage'
 import { ToolsMenu } from '../features/lockdown/components/tools-menu'
 import { MOODLE_DISPLAY_LABELS, isExactDisplay } from '../moodle/display'
 import { extraKindOf, type ExtraKind, type ExtraKindEntry } from './extra-kinds'
+import { signupFieldName, type SignupField, type SignupFieldType } from './client'
 import type { CourseLayout, ItemCompletion, MItem, MSection, TilesLayout, TopcollLayout } from './mapping'
 import { isOpenable, isTracked, sectionHref } from './mapping'
 import { TileArt } from './tile-art'
@@ -80,6 +82,86 @@ export const LoginPage = ({
     <ToolsMenu lockdownReady={lockdownProgram} />
   </AuthShell>
 )
+
+// ---------------------------------------------------------------- アカウントの作成
+
+type SignupInputProps = { field: SignupField; name: string; error?: string }
+
+const SIGNUP_INPUTS: Record<SignupFieldType, FC<SignupInputProps>> = {
+  text: ({ field, name, error }) => <TextField label={field.name} name={name} value={field.value} error={error} />,
+  textarea: ({ field, name, error }) => <TextAreaField label={field.name} name={name} value={field.value} rows={3} error={error} />,
+  menu: ({ field, name, error }) => (
+    <SelectField
+      label={field.name}
+      name={name}
+      value={field.value}
+      options={[{ value: '', label: '選んでください' }, ...field.options.map((o) => ({ value: o, label: o }))]}
+      error={error}
+    />
+  ),
+  checkbox: ({ field, name, error }) => (
+    <FormField id={`f-${name}`} label={field.name} error={error}>
+      <label class="signup-check">
+        <input
+          type="checkbox"
+          id={`f-${name}`}
+          name={name}
+          value="1"
+          checked={field.value === '1'}
+          aria-invalid={error ? 'true' : undefined}
+          aria-describedby={`f-${name}-error`}
+        />
+        はい
+      </label>
+    </FormField>
+  ),
+}
+
+export const SignupPage = ({
+  email,
+  lastname,
+  firstname,
+  fields,
+  errors = {},
+}: {
+  email: string
+  lastname: string
+  firstname: string
+  fields: SignupField[]
+  errors?: FieldErrors
+}) => {
+  useStyle('/src/moodle-mode/moodle-mode.css')
+  return (
+    <AuthShell>
+      <div class="auth-card">
+        <h1>アカウントを作成する</h1>
+        <p class="muted">{email} で STEP Learn のアカウントを作成します。氏名を確かめてください。</p>
+        {errors.form && <Alert>{errors.form}</Alert>}
+        <form method="post" action="/signup" class="stack" data-loading-form {...validateWith('moodleSignup')}>
+          <div class="signup-name">
+            <TextField
+              label="姓"
+              name="lastname"
+              value={lastname}
+              error={errors.lastname}
+              autocomplete="family-name"
+              autofocus={!lastname}
+            />
+            <TextField label="名" name="firstname" value={firstname} error={errors.firstname} autocomplete="given-name" />
+          </div>
+          {fields.map((field) => {
+            const name = signupFieldName(field)
+            const Input = SIGNUP_INPUTS[field.datatype]
+            return <Input field={field} name={name} error={errors[name]} />
+          })}
+          <Button type="submit" variant="primary" size="lg" block>
+            作成してはじめる
+          </Button>
+        </form>
+      </div>
+    </AuthShell>
+  )
+}
 
 // ---------------------------------------------------------------- コースページ
 

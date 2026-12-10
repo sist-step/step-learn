@@ -153,6 +153,9 @@ const password = z.object({ current: text('現在のパスワード', 200, { req
 
 const setPassword = z.object({ password: newPassword() })
 
+// 独自のプロフィール項目をここに書かないのは、項目が Moodle の設定で決まり、moodle-mode/signup.ts でサーバーだけが確かめるため
+const moodleSignup = z.object({ lastname: text('姓', 100, { required: true }), firstname: text('名', 100, { required: true }) })
+
 const date = (label: string) =>
   z.pipe(trimmed(), z.string().check(rule((s: string) => (!s || isDateInput(s) ? null : `${label}が正しくありません。`))))
 
@@ -813,6 +816,7 @@ const FORMS = {
   profile,
   password,
   setPassword,
+  moodleSignup,
   course,
   section,
   restriction,

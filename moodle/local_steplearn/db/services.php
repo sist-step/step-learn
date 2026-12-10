@@ -104,6 +104,16 @@ $functions = [
         'description' => 'Whether the Moodle session a STEP Learn session started from is still active. Extends it if so.',
         'type' => 'write',
     ],
+    'local_steplearn_get_signup' => [
+        'classname' => 'local_steplearn\external\get_signup',
+        'description' => 'The name and required profile fields of an account waiting for the STEP Learn signup form.',
+        'type' => 'read',
+    ],
+    'local_steplearn_complete_signup' => [
+        'classname' => 'local_steplearn\external\complete_signup',
+        'description' => 'Save the name and required profile fields from the STEP Learn signup form and finish the signup.',
+        'type' => 'write',
+    ],
 ];
 
 $services = [
@@ -135,6 +145,8 @@ $services = [
             'local_steplearn_check_session',
             'local_steplearn_get_participants',
             'local_steplearn_get_publications',
+            'local_steplearn_get_signup',
+            'local_steplearn_complete_signup',
         ],
         'restrictedusers' => 0,
         'enabled' => 1,

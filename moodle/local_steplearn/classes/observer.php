@@ -36,6 +36,15 @@ class observer {
     }
 
     /**
+     * 自分でログインして作られたアカウントを、STEP Learn の作成画面を終えるまで作成待ちにする。
+     *
+     * @param \core\event\user_created $event
+     */
+    public static function user_created(\core\event\user_created $event): void {
+        signup::mark_if_self_created($event);
+    }
+
+    /**
      * 開いている STEP Learn の画面に早く反映するよう、コースの内容が変わったことを知らせる。
      *
      * @param \core\event\base $event

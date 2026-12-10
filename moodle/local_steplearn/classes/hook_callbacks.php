@@ -38,11 +38,13 @@ class hook_callbacks {
     }
 
     /**
-     * Moodle の入口の画面を開いた人を STEP Learn に移す。
+     * 作成待ちの人と、Moodle の入口の画面を開いた人を STEP Learn に移す。作成を終えた人をプロフィールの画面から戻す。
      *
      * @param before_http_headers $hook
      */
     public static function before_http_headers(before_http_headers $hook): void {
+        signup::redirect_pending();
+        signup::refresh_finished();
         entry_redirect::apply();
     }
 

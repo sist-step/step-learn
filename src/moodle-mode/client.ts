@@ -131,10 +131,29 @@ export type Exchanged = {
   fullname: string
   email: string
   siteadmin: boolean
+  /** Microsoft などのログインで Moodle が作ったばかりで、STEP Learn の作成画面を終えていない。プラグインを更新する前の Moodle は返さない */
+  signup?: boolean
 }
 
 export const exchangeCode = (code: string, verifier: string) =>
   call<Exchanged>(moodle.exchangeToken, 'local_steplearn_exchange_code', { code, verifier })
+
+export type SignupFieldType = 'text' | 'textarea' | 'menu' | 'checkbox'
+
+/** Moodle のプロフィールの画面を出させないために、作成画面で入力してもらう必須の独自項目 */
+export type SignupField = {
+  shortname: string
+  name: string
+  datatype: SignupFieldType
+  options: string[]
+  /** text の長さの上限。0 なら上限なし */
+  maxlength: number
+  value: string
+}
+
+export const signupFieldName = (f: SignupField) => `field_${f.shortname}`
+
+export type Signup = { firstname: string; lastname: string; email: string; fields: SignupField[] }
 
 export type MoodleCourse = {
   id: number
@@ -293,6 +312,9 @@ export const api = (token: string) => ({
   setSectionsCollapsed: (courseid: number, sectionids: number[], collapsed: boolean) =>
     call<null>(token, 'local_steplearn_set_sections_collapsed', { courseid, sectionids, collapsed }),
   checkSession: (sidhash: string) => call<{ active: boolean }>(token, 'local_steplearn_check_session', { sidhash }),
+  signup: () => call<Signup>(token, 'local_steplearn_get_signup'),
+  completeSignup: (firstname: string, lastname: string, fields: { shortname: string; value: string }[]) =>
+    call<{ fullname: string }>(token, 'local_steplearn_complete_signup', { firstname, lastname, fields }),
   saveUrl: (p: SaveActivity & { externalurl: string; display: LinkTarget | 'keep' }) => call<number>(token, 'local_steplearn_save_url', p),
   saveResource: (p: SaveActivity & { draftitemid: number }) => call<number>(token, 'local_steplearn_save_resource', p),
   saveBundle: (p: SaveActivity) => call<number>(token, 'mod_stepbundle_save', p),

@@ -26,7 +26,17 @@ import { ScreenPage } from '../features/screen/views'
 import { listAgentItems } from './agent'
 import { createSession, destroyByMoodleSid, destroySession, type MoodleEnv } from './auth'
 import { forgetCourse, forgetProgress, forgetSections } from './cache'
-import { exchangeCode, fetchFile, moodleUrl, uploadDraft, type StateAction } from './client'
+import {
+  MoodleError,
+  api,
+  exchangeCode,
+  fetchFile,
+  moodleUrl,
+  uploadDraft,
+  type Exchanged,
+  type SignupField,
+  type StateAction,
+} from './client'
 import { loadCourse, moodle, myCourses, otherCourses, outlineOf, progressOf, revisionOf, type LoadedCourse } from './data'
 import { findExtra, insertExtra, newExtraKey, updateExtraData } from './extra'
 import { addableExtraKinds, extraKindOf, type ExtraData, type ExtraKind } from './extra-kinds'
@@ -43,7 +53,8 @@ import {
   type MSection,
 } from './mapping'
 import { findScreenItem } from './screen-share'
-import { CoursePage, ItemEditPage, ItemPage, LoginPage, MoodleEditLink, RestrictionNotice, TEXT_PREVIEW_MAX } from './views'
+import { clearSignup, holdSignup, readSignup, readSignupFields } from './signup'
+import { CoursePage, ItemEditPage, ItemPage, LoginPage, MoodleEditLink, RestrictionNotice, SignupPage, TEXT_PREVIEW_MAX } from './views'
 
 type C = Context<MoodleEnv>
 
@@ -108,12 +119,85 @@ export async function finishLogin(c: C) {
   const code = c.req.query('code') ?? ''
   if (!saved || !code || !sameString(saved.state, c.req.query('state') ?? '')) return redirectWith(c, '/login', LOGIN_FAILED, 'error')
   try {
-    await createSession(c, await exchangeCode(code, saved.verifier))
+    const exchanged = await exchangeCode(code, saved.verifier)
+    if (exchanged.signup) {
+      await holdSignup(c, exchanged)
+      return c.redirect('/signup', 303)
+    }
+    await createSession(c, exchanged)
   } catch (e) {
     console.error('[moodle] exchange', e)
     return redirectWith(c, '/login', LOGIN_FAILED, 'error')
   }
   return c.redirect(safeNext(saved.next), 303)
+}
+
+// ---------------------------------------------------------------- アカウントの作成
+
+const SIGNUP_DONE = 'アカウントを作成しました。'
+
+const isFinished = (e: unknown) => e instanceof MoodleError && e.errorcode === 'notpending'
+
+async function finishSignup(c: C, exchanged: Exchanged, message?: string) {
+  clearSignup(c)
+  await createSession(c, exchanged)
+  return message ? redirectWith(c, '/dashboard', message) : c.redirect('/dashboard', 303)
+}
+
+/** 作成画面の項目。別のタブで作成を終えていれば null */
+async function loadSignup(token: string) {
+  try {
+    return await api(token).signup()
+  } catch (e) {
+    if (isFinished(e)) return null
+    throw e
+  }
+}
+
+export async function showSignup(c: C) {
+  if (c.var.user) return c.redirect('/dashboard')
+  const exchanged = await readSignup(c)
+  if (!exchanged) return redirectWith(c, '/login', LOGIN_FAILED, 'error')
+  const signup = await loadSignup(exchanged.token)
+  if (!signup) return finishSignup(c, exchanged)
+  return c.render(<SignupPage {...signup} />, { title: 'アカウントの作成' })
+}
+
+export async function submitSignup(c: C) {
+  const exchanged = await readSignup(c)
+  if (!exchanged) return redirectWith(c, '/login', LOGIN_FAILED, 'error')
+  const signup = await loadSignup(exchanged.token)
+  if (!signup) return finishSignup(c, exchanged)
+
+  const form = await readForm(c)
+  const result = validate('moodleSignup', form)
+  const custom = readSignupFields(signup.fields, form)
+  const rerender = (errors: FieldErrors) => {
+    c.status(422)
+    const fields: SignupField[] = signup.fields.map((f, i) => ({ ...f, value: custom.values[i]!.value }))
+    return c.render(
+      <SignupPage
+        email={signup.email}
+        lastname={field(form, 'lastname', 100)}
+        firstname={field(form, 'firstname', 100)}
+        fields={fields}
+        errors={errors}
+      />,
+      { title: 'アカウントの作成' },
+    )
+  }
+  if (!result.ok || Object.keys(custom.errors).length) return rerender({ ...(result.ok ? {} : result.errors), ...custom.errors })
+
+  const { firstname, lastname } = result.values
+  try {
+    const { fullname } = await api(exchanged.token).completeSignup(firstname, lastname, custom.values)
+    return finishSignup(c, { ...exchanged, fullname }, SIGNUP_DONE)
+  } catch (e) {
+    if (isFinished(e)) return finishSignup(c, exchanged)
+    // 項目ごとのエラーにしないのは、Moodle で項目の設定が変わった直後などに限られ、画面を開き直せば今の項目で入力し直せるため
+    console.error('[moodle] signup', e)
+    return rerender({ form: 'アカウントを作成できませんでした。もう一度お試しください。' })
+  }
 }
 
 /** Moodle 側で、STEP Learn から移ってきたログアウトだと確かめるための署名。鍵がなければ空（Moodle が確認画面を出す） */

@@ -21,6 +21,7 @@ use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
 use local_steplearn\codes;
+use local_steplearn\signup;
 use local_steplearn\tokens;
 
 /**
@@ -69,6 +70,7 @@ class exchange_code extends external_api {
             'fullname' => fullname($user),
             'email' => $user->email,
             'siteadmin' => is_siteadmin($user),
+            'signup' => signup::is_pending((int) $user->id),
         ];
     }
 
@@ -85,6 +87,7 @@ class exchange_code extends external_api {
             'fullname' => new external_value(PARAM_TEXT, 'full name'),
             'email' => new external_value(PARAM_RAW, 'email'),
             'siteadmin' => new external_value(PARAM_BOOL, 'site administrator'),
+            'signup' => new external_value(PARAM_BOOL, 'the account waits for the STEP Learn signup form'),
         ]);
     }
 }

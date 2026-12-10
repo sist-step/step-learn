@@ -20,10 +20,13 @@ use core_privacy\local\metadata\collection;
 use core_privacy\local\request\approved_contextlist;
 use core_privacy\local\request\approved_userlist;
 use core_privacy\local\request\contextlist;
+use core_privacy\local\request\transform;
 use core_privacy\local\request\userlist;
+use core_privacy\local\request\writer;
+use local_steplearn\signup;
 
 /**
- * 個人情報 API。保存するのは 60 秒で消える使い捨てのコードだけなので、書き出す内容はない。
+ * 個人情報 API。保存するのは 60 秒で消える使い捨てのコードと、作成待ちの印だけ。書き出すのは作成待ちの印だけ。
  *
  * @package    local_steplearn
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -31,7 +34,8 @@ use core_privacy\local\request\userlist;
 class provider implements
     \core_privacy\local\metadata\provider,
     \core_privacy\local\request\core_userlist_provider,
-    \core_privacy\local\request\plugin\provider {
+    \core_privacy\local\request\plugin\provider,
+    \core_privacy\local\request\user_preference_provider {
     /**
      * @param collection $collection
      * @return collection
@@ -47,7 +51,23 @@ class provider implements
             'fullname' => 'privacy:metadata:steplearn:fullname',
             'email' => 'privacy:metadata:steplearn:email',
         ], 'privacy:metadata:steplearn');
+        $collection->add_user_preference(signup::PREFERENCE, 'privacy:metadata:preference:signup');
         return $collection;
+    }
+
+    /**
+     * @param int $userid
+     */
+    public static function export_user_preferences(int $userid) {
+        $created = get_user_preferences(signup::PREFERENCE, null, $userid);
+        if ($created !== null) {
+            writer::export_user_preference(
+                'local_steplearn',
+                signup::PREFERENCE,
+                transform::datetime((int) $created),
+                get_string('privacy:metadata:preference:signup', 'local_steplearn')
+            );
+        }
     }
 
     /**
