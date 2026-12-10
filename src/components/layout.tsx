@@ -10,6 +10,7 @@ import { cx } from './cx'
 import { Switch } from './form'
 import { ConfirmChip, MenuItem, Popover } from './overlay'
 import { useStyle } from './style'
+import { WalkingMascot } from './mascot'
 import { CourseIcon } from './course'
 import { Avatar, Person } from './ui'
 
@@ -56,12 +57,15 @@ type NavItem = { href: string; icon: IconName; label: string; active: boolean }
 
 const navCurrent = (path: string, l: NavItem) => (path === l.href ? 'page' : l.active ? 'location' : undefined)
 
-const Brand = () => (
-  <a href="/" class="brand">
-    <img src="/favicon.png" alt="" class="brand-mark" width={32} height={32} />
-    <span class="brand-name">STEP Learn</span>
-  </a>
-)
+const Brand = ({ mascotHome = false }: { mascotHome?: boolean }) => {
+  const mark = <img src="/favicon.png" alt="" class="brand-mark" width={32} height={32} />
+  return (
+    <a href="/" class="brand">
+      {mascotHome ? <span class="brand-home">{mark}</span> : mark}
+      <span class="brand-name">STEP Learn</span>
+    </a>
+  )
+}
 
 const UserMenu = ({ editable }: { editable?: boolean }) => {
   const c = useRequestContext<AppEnv>()
@@ -211,16 +215,21 @@ export const AppShell = ({ children, editable, tone, topbar }: { children: Child
   )
 }
 
-export const AuthShell = ({ children }: { children: Child }) => {
+export const AuthShell = ({ children, mascot = false }: { children: Child; mascot?: boolean }) => {
   useStyle('/src/components/auth.css')
   return (
     <div class="auth">
       <div class="auth-frame">
         <main class="auth-main">
           <div class="auth-column">
-            <Brand />
+            <Brand mascotHome={mascot} />
             {children}
           </div>
+          {mascot && (
+            <div class="auth-floor" aria-hidden="true">
+              <WalkingMascot />
+            </div>
+          )}
         </main>
         <section class="auth-art" aria-hidden="true" data-auth-art />
       </div>

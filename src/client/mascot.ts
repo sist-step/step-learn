@@ -122,12 +122,16 @@ const WALKER_GROUNDS = [
   '.mascot-yard-block.is-floor',
   '.mascot-yard-block.is-shelf',
   '.mascot-yard-block.is-box',
+  '.auth-floor',
 ]
+// ふだんの足場に混ぜないのは、端を空けずにマスコットの幅ちょうどで立たせ、ほかの足場から跳んで戻らせないため
+// 隣のブランドの文字を壁にしないのは、ロゴを置いて縮んだ家へ戻ると、家が広がりきるまで文字に重なって、家から押し出されるため
+const WALKER_HOME = '.brand-home'
 // セクションの見出しだけは最初の 1 つに絞らないのは、スクロールした先でも見えている見出しに乗れるようにするため
 const WALKER_SHELVES = '.section-card > .section-head'
 // 目次が横（data-toc-side）のときに .section-nav を壁にしないのは、閉じた一覧が見えないまま教材の右に重なっていて、何もない見出しに立てなくなるため
 const WALKER_WALLS =
-  '.back-link, .course-hero-side > *, .course-tabs .tabs, .course-tabs-actions > *, html:not([data-toc-side]) .section-nav, .section-toggles > *, .section-head > :not(.section-title-wrap), .section-card > .row-actions'
+  '.auth-card, .back-link, .course-hero-side > *, .course-tabs .tabs, .course-tabs-actions > *, html:not([data-toc-side]) .section-nav, .section-toggles > *, .section-head > :not(.section-title-wrap), .section-card > .row-actions'
 // 要素の箱ではなく中の文字の範囲を壁にするのは、見出しの文字の箱が行の幅いっぱいに広がっていて、文字のない右側にも立てなくなるため
 const WALKER_TEXT_WALLS = '.section-title-wrap > *'
 const WALKER_GAP = 6
@@ -150,8 +154,9 @@ const WALKER_GAITS = {
 } as const
 
 type Box = { x: number; y: number; w: number; h: number }
+type HomePath = 'out' | 'down' | 'up'
 type WalkerState =
-  'idle' | 'walk' | 'busy' | 'bump' | 'greet' | 'pet' | 'held' | 'drop' | 'pop' | 'crouch' | 'jump' | 'land' | 'pushed' | 'arrive'
+  'idle' | 'walk' | 'busy' | 'bump' | 'greet' | 'pet' | 'held' | 'drop' | 'pop' | 'crouch' | 'jump' | 'land' | 'pushed' | 'arrive' | 'place'
 type Ground = { el: HTMLElement; left: number; right: number; y: number }
 type Side = 'left' | 'right'
 type Landing = { to: Box; level: number; side: Side | null }
@@ -176,12 +181,13 @@ type Walker = {
   lanes: Partial<Record<Side, Box>>
   side: Side | null
   walls: Box[]
-  jump: (Landing & { fromX: number; fromY: number; start: number; ms: number; arc: number }) | null
+  jump: (Landing & { fromX: number; fromY: number; start: number; ms: number; arc: number; path?: HomePath }) | null
   state: WalkerState
   until: number
   target: number | null
   targetY: number | null
   chasing: boolean
+  homing: boolean
   lostAt: number | null
   speed: number
   greetedAt: number
@@ -216,7 +222,7 @@ function walkerOrigin(el: HTMLElement) {
 // 空きの幅そのものではなく箱の左上が動ける範囲で持つのは、使うたびにマスコットの大きさを引かずに済ませるため
 function measureLanes(w: Walker, main: HTMLElement, o: { x: number; y: number }): Walker['lanes'] {
   const frame = main.parentElement
-  // 遊び場のマスコットを空きに出さないのは、遊び場の足場から離れると、どこにいるのか分からなくなるため
+  // 遊び場とログイン画面のマスコットを空きに出さないのは、足場から離れるとどこにいるのか分からなくなり、ログイン画面では空きが右の絵の上まで続くため
   if (!frame || w.el.parentElement !== main) return {}
   const m = main.getBoundingClientRect()
   const pad = getComputedStyle(main)
@@ -265,7 +271,11 @@ function measureWalker(w: Walker, now: number) {
         const near = el === on || (r.bottom > -innerHeight && r.top < innerHeight * 2)
         return near && shown(r) && r.height >= w.box.h + WALKER_HEADROOM ? [groundOn(el, r, r.bottom)] : []
       })
-  w.grounds = [...homes, ...shelves]
+  const home = $$<HTMLElement>(WALKER_HOME, main).flatMap((el) => {
+    const r = el.getBoundingClientRect()
+    return shown(r) ? [{ el, left: r.left - o.x, right: r.left - o.x + w.box.w, y: r.bottom - o.y - w.box.h }] : []
+  })
+  w.grounds = [...home, ...homes, ...shelves]
   w.level = on ? w.grounds.findIndex((g) => g.el === on) : -1
   w.lanes = measureLanes(w, main, o)
   const range = document.createRange()
@@ -280,6 +290,8 @@ function measureWalker(w: Walker, now: number) {
     .filter(shown)
     .map((r) => ({ x: r.left - o.x - WALKER_GAP, y: r.top - o.y - WALKER_GAP, w: r.width + WALKER_GAP * 2, h: r.height + WALKER_GAP * 2 }))
 }
+
+const atHome = (w: Walker, level = w.level) => !!w.grounds[level]?.el.matches(WALKER_HOME)
 
 const standAt = (w: Walker, level: number, x: number): Box => ({ x, y: w.grounds[level]?.y ?? NaN, w: w.box.w, h: w.box.h })
 
@@ -302,13 +314,15 @@ function standOn(w: Walker, level: number, side: Side | null = null) {
   w.level = level
   w.side = side
   w.el.toggleAttribute('data-roaming', !!side)
+  placeHomeMark(w, !atHome(w, level))
 }
 
 const isFree = (w: Walker, box: Box) => levelOf(w, box) >= 0 && !w.walls.some((wall) => overlaps(box, wall))
 
 function visibleArea(w: Walker): Box {
   const o = walkerOrigin(w.el)
-  const top = cssPx('--topbar-h')
+  // 上のバーの高さをいつも引かないのは、バーのないログイン画面で、上のほうの家にいるマスコットを見失ったと判定するため
+  const top = document.querySelector('.topbar') ? cssPx('--topbar-h') : 0
   return { x: -o.x, y: top - o.y, w: innerWidth, h: innerHeight - top }
 }
 
@@ -371,6 +385,7 @@ function setWalkerState(w: Walker, state: WalkerState, now: number, ms: number) 
   w.el.dataset.state = state
   if (state !== 'walk') delete w.el.dataset.heading
   if (state !== 'walk' && state !== 'jump') w.chasing = false
+  if (state !== 'walk') w.homing = false
   if (state !== 'pushed') delete w.el.dataset.pushed
 }
 
@@ -382,15 +397,16 @@ function spawnWalker(w: Walker, now: number) {
     // 動きを減らす設定で走らせないのは、毎フレームの処理を止めていて、画面の外に置いたまま動かせないため
     if (side && !reducedMotion()) return runIn(w, side, true, area, now)
     delete w.el.dataset.shown
+    placeHomeMark(w, true)
     return false
   }
-  const spot = pickFrom(spots)
+  const spot = spots.find((spot) => atHome(w, levelOf(w, spot))) ?? pickFrom(spots)
   placeWalker(w, spot.x, spot.y)
   standOn(w, levelOf(w, spot))
   w.el.dataset.shown = ''
   w.target = null
   dressWalker(w, { mood: 'happy', pose: 'greet' })
-  setWalkerState(w, 'pop', now, 1600)
+  setWalkerState(w, 'pop', now, atHome(w) ? HOME_STAY : 1600)
   return true
 }
 
@@ -411,7 +427,7 @@ function startJump(w: Walker, now: number) {
   const reachable = (to: Box) =>
     within(to, area) && Math.abs(to.x - w.box.x) <= WALKER_JUMP_REACH.x && Math.abs(to.y - w.box.y) <= WALKER_JUMP_REACH.y
   const onGrounds: Landing[] = w.grounds.flatMap((_, level) => {
-    const to = level === w.level ? null : nearestFree(w, level, 260, w.box.x + randomIn(-120, 120))
+    const to = level === w.level || atHome(w, level) ? null : nearestFree(w, level, 260, w.box.x + randomIn(-120, 120))
     return to ? [{ to, level, side: null }] : []
   })
   const inLanes: Landing[] = (['left', 'right'] as const).flatMap((side) => {
@@ -443,7 +459,8 @@ function flyWalker(w: Walker, now: number) {
   if (!jump) return startWalking(w, now)
   if (w.state === 'crouch') {
     const up = jump.to.y < jump.fromY
-    dressWalker(w, { mood: up ? 'happy' : 'surprised', pose: up ? 'cheer' : 'open', motion: 'none', look: up ? 'up' : 'down' })
+    if (jump.path === 'out') dressWalker(w, { mood: 'happy', pose: 'cheer', motion: 'none', look: 'left' })
+    else dressWalker(w, { mood: up ? 'happy' : 'surprised', pose: up ? 'cheer' : 'open', motion: 'none', look: up ? 'up' : 'down' })
     setWalkerState(w, 'jump', now, jump.ms)
     jump.start = now
     w.el.toggleAttribute('data-spin', up && Math.random() < 0.5)
@@ -452,19 +469,105 @@ function flyWalker(w: Walker, now: number) {
   }
   const t = Math.min(1, (now - jump.start) / jump.ms)
   if (t < 1) {
-    placeWalker(w, jump.fromX + (jump.to.x - jump.fromX) * t, jump.fromY + (jump.to.y - jump.fromY) * t - jump.arc * 4 * t * (1 - t))
+    if (jump.path === 'down' || jump.path === 'up') placeWalker(w, ...homePathAt(jump, t))
+    else placeWalker(w, jump.fromX + (jump.to.x - jump.fromX) * t, jump.fromY + (jump.to.y - jump.fromY) * t - jump.arc * 4 * t * (1 - t))
     return
   }
   placeWalker(w, jump.to.x, jump.to.y)
   standOn(w, jump.level, jump.side)
   w.jump = null
   w.el.removeAttribute('data-spin')
+  if (jump.path === 'out') return holdOutMark(w, now)
   if (w.chasing) return arriveWalker(w, now)
   dressWalker(w, { mood: 'happy', motion: 'none' })
   setWalkerState(w, 'land', now, 600)
 }
 
+// --- 家（ログイン画面のブランドの場所）との行き来
+const FALL_HOP = 250
+const FALL_SIDEWAYS = 0.3
+const HOME_STAY = 2600
+const HOME_PLACE_MS = 1100
+const HOME_RETURN_CHANCE = 0.2
+
+// 横の動きを落ちる前に済ませるのは、斜めに落とすと、家の下に並ぶフォームの上を横切るため
+function fallingAt(from: { x: number; y: number }, to: { x: number; y: number }, t: number): [number, number] {
+  const sideways = 1 - (1 - Math.min(1, t / FALL_SIDEWAYS)) ** 2
+  return [from.x + (to.x - from.x) * sideways, from.y + (to.y - from.y + FALL_HOP) * t * t - FALL_HOP * t]
+}
+
+function homePathAt(jump: NonNullable<Walker['jump']>, t: number) {
+  const from = { x: jump.fromX, y: jump.fromY }
+  return jump.path === 'down' ? fallingAt(from, jump.to, t) : fallingAt(jump.to, from, 1 - t)
+}
+
+const homeLevel = (w: Walker) => w.grounds.findIndex((g) => g.el.matches(WALKER_HOME))
+const besideHome = (w: Walker, home: Ground) => home.left - w.box.w - WALKER_GAP * 2
+
+// 家にいないときにロゴを置くのは、家が空いたままだと、ブランドのロゴが欠けたように見えるため
+function placeHomeMark(w: Walker, placed: boolean) {
+  w.el.closest('main')?.querySelector(WALKER_HOME)?.classList.toggle('is-placed', placed)
+}
+
+function jumpHome(w: Walker, to: Box, level: number, path: HomePath, now: number, crouchMs = 280) {
+  const ms = path === 'out' ? 420 : Math.min(1200, 520 + Math.abs(to.y - w.box.y) * 0.9)
+  w.jump = { to, level, side: null, fromX: w.box.x, fromY: w.box.y, start: 0, ms, arc: path === 'out' ? 28 : 0, path }
+  dressWalker(w, { mood: 'happy', motion: 'none', look: path === 'up' ? 'up' : 'down' })
+  setWalkerState(w, 'crouch', now, crouchMs)
+}
+
+function landingBelow(w: Walker, x: number) {
+  return w.grounds
+    .flatMap((g, level) => {
+      const to = level === w.level || g.el.matches(WALKER_HOME) ? null : nearestFree(w, level, 400, x)
+      return to && to.y > w.box.y ? [{ to, level }] : []
+    })
+    .sort((a, b) => Math.abs(a.to.x - x) - Math.abs(b.to.x - x))[0]
+}
+
+// 置いてから落ちるのは、家の横の何もない宙でロゴを置き、足場がないと気づいて落ちる様子にするため
+function leaveHome(w: Walker, now: number) {
+  const home = w.grounds[w.level]
+  const landing = home && landingBelow(w, besideHome(w, home))
+  if (!landing) return idleWalker(w, now)
+  jumpHome(w, { ...w.box, x: landing.to.x }, -1, 'out', now)
+}
+
+function holdOutMark(w: Walker, now: number) {
+  dressWalker(w, { mood: 'happy', pose: 'point', motion: 'none', look: 'right' })
+  setWalkerState(w, 'place', now, HOME_PLACE_MS)
+}
+
+function dropFromHome(w: Walker, now: number) {
+  const landing = landingBelow(w, w.box.x)
+  if (!landing) return spawnWalker(w, now)
+  jumpHome(w, landing.to, landing.level, 'down', now, 0)
+}
+
+// フォームの横に余白のない幅（スマホ）で戻らせないのは、上る間ずっと入力欄の上を通るため
+function headHome(w: Walker, now: number) {
+  const level = homeLevel(w)
+  const home = w.grounds[level]
+  if (!home || level === w.level) return false
+  const to = standAt(w, level, home.left)
+  const spot = nearestFree(w, w.level, 400, besideHome(w, home))
+  if (!spot || spot.x + w.box.w + WALKER_GAP > home.left || !isFree(w, to) || !within(to, visibleArea(w))) return false
+  if (Math.abs(spot.x - w.box.x) < 2) {
+    jumpHome(w, to, level, 'up', now)
+    return true
+  }
+  w.target = spot.x
+  w.speed = WALKER_GAITS.walk.speed
+  w.mascot.style.setProperty('--mascot-step', WALKER_GAITS.walk.step)
+  dressWalker(w, { motion: 'walk' })
+  setWalkerState(w, 'walk', now, 20_000)
+  w.homing = true
+  return true
+}
+
 function moveOn(w: Walker, now: number) {
+  if (atHome(w)) return w.state === 'land' ? idleWalker(w, now) : leaveHome(w, now)
+  if (Math.random() < HOME_RETURN_CHANCE && headHome(w, now)) return
   if (Math.random() < 0.45 && startJump(w, now)) return
   if (w.side) startStroll(w, now)
   else startWalking(w, now)
@@ -596,7 +699,8 @@ function stepWalker(w: Walker, dt: number, now: number) {
   const dx = w.target - w.box.x
   if (Math.abs(dx) < 2) {
     w.target = null
-    return idleWalker(w, now)
+    if (!w.homing || !headHome(w, now)) idleWalker(w, now)
+    return
   }
   const step = Math.min(Math.abs(dx), w.speed * dt)
   const box = standAt(w, w.level, w.box.x + Math.sign(dx) * step)
@@ -721,6 +825,11 @@ function tickWalker(w: Walker, dt: number, now: number) {
     if (w.state === 'jump' || now >= w.until) flyWalker(w, now)
     return
   }
+  // 宙にいる間に測り直さないのは、足場の上にいないので、近くの足場へ瞬間移動させてしまうため
+  if (w.state === 'place') {
+    if (now >= w.until) dropFromHome(w, now)
+    return
+  }
   const resizing = now - walkerResizedAt < 400
   if (resizing || now - w.measuredAt > 400) {
     if (!settleWalker(w, now) || followWalker(w, now)) return
@@ -787,6 +896,7 @@ export function initWalkers() {
         target: null,
         targetY: null,
         chasing: false,
+        homing: false,
         lostAt: null,
         speed: 0,
         greetedAt: 0,
