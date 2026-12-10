@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>アドレスを入力</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="card">
+      <h1>アドレスを入力</h1>
+      <p>開きたいサイトのアドレスを入力してください。</p>
+      <form id="form">
+        <input
+          id="address"
+          type="text"
+          inputmode="url"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="example.com"
+          aria-label="アドレス"
+          autofocus
+        />
+        <div class="actions">
+          <button type="submit" class="primary">開く</button>
+          <button type="button" id="back">キャンセル</button>
+        </div>
+      </form>
+    </main>
+    <script src="address.js"></script>
+  </body>
+</html>

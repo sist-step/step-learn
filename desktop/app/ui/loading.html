@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>STEP Learn</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="loading" id="loading" role="status">
+      <div class="spinner"></div>
+      <p>読み込んでいます…</p>
+    </main>
+    <main class="card" id="failed" hidden>
+      <h1>STEP Learn につながりません</h1>
+      <p>ネットワークの接続を確認してください。つながると自動で開きます。</p>
+      <div class="actions">
+        <button type="button" class="primary" id="retry">もう一度試す</button>
+        <button type="button" id="force">このまま開く</button>
+      </div>
+    </main>
+    <script src="loading.js"></script>
+  </body>
+</html>

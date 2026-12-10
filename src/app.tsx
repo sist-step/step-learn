@@ -29,6 +29,7 @@ import folder from './features/folder'
 import mcp, { hasMcpGrant } from './features/mcp'
 import participants from './features/participants'
 import groups from './features/groups'
+import lockdown, { LOCKDOWN_PING_PATH, api as lockdownApi, lockdownPing } from './features/lockdown'
 import presentation, { isPresentationUpload, api as presentationApi } from './features/presentation'
 import publication from './features/publication'
 import quiz from './features/quiz'
@@ -44,6 +45,7 @@ const guestBodyLimit = limitBody(64 * 1024)
 // ファイルの上限ちょうどにしないのは、同じフォームで本文などの入力欄も一緒に送るため
 const userBodyLimit = limitBody(MAX_FILE_SIZE + 1024 * 1024, FILE_TOO_LARGE)
 
+app.get(LOCKDOWN_PING_PATH, lockdownPing)
 app.use(secureHeaders())
 app.use(csrfGuard)
 app.use(flashMiddleware)
@@ -76,8 +78,9 @@ app.use(async (c, next) => {
 })
 
 // 各ハンドラで呼ばないのは、内容を変える操作を足したときに呼び忘れると、開いている画面に反映されなくなるため
-// 完了の切り替えと、コードのアイテムの実行・保存・提出と、VS Code で開くリンク（ファイル自動配布・コーディングエージェント・発表ファイル）の発行を除くのは、本人にしか関係がないのに、コースを開いている全員に取り直させることになるため
-const PERSONAL_POST = /\/complete$|\/items\/\d+\/code\/|\/items\/\d+\/(bundle|agent|presentation)\/launch$/
+// 完了の切り替えと、コードのアイテムの実行・保存・提出と、VS Code で開くリンク（ファイル自動配布・コーディングエージェント・発表ファイル）の発行を除くのは、本人にしか関係がないのに、コースを開いている全員に取り直させることになるため。
+// PC の制限も除くのは、教材は変わらないのに、画面をロックするたびに全員に取り直させることになるため
+const PERSONAL_POST = /\/complete$|\/items\/\d+\/code\/|\/items\/\d+\/(bundle|agent|presentation)\/launch$|\/courses\/[^/]+\/lockdown(\/|$)/
 app.post('/courses/:id/*', async (c, next) => {
   await next()
   const id = Number(c.req.param('id'))
@@ -118,6 +121,7 @@ app.route('/courses', courses)
 app.route('/courses', content)
 app.route('/courses', participants)
 app.route('/courses', groups)
+app.route('/courses', lockdown)
 app.route('/courses', screen)
 app.route('/courses', code)
 app.route('/courses', quiz)
@@ -132,6 +136,7 @@ app.route('/api/vscode/agent', agentApi)
 app.route('/api/vscode/code', codeApi)
 app.route('/api/vscode/presentation', presentationApi)
 app.route('/api/vscode', vscodeApi)
+app.route('/api/lockdown', lockdownApi)
 app.route('/account', account)
 app.route('/admin', admin)
 app.route('/ai', ai)

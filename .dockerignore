@@ -18,3 +18,7 @@ ai-docs
 
 # browser のイメージは browser/ だけでビルドする（アプリのイメージには要らない）
 browser
+# 手元でビルドした desktop の出力（イメージの中でビルドし直す）
+desktop/target
+desktop/dist
+desktop/app/gen

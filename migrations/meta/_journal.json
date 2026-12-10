@@ -411,8 +411,29 @@
     {
       "idx": 58,
       "version": "6",
-      "when": 1796824255256,
-      "tag": "0058_yielding_triton",
+      "when": 1796734189685,
+      "tag": "0058_bitter_power_pack",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "6",
+      "when": 1796737180869,
+      "tag": "0059_futuristic_tattoo",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "6",
+      "when": 1796741954466,
+      "tag": "0060_nebulous_piledriver",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "6",
+      "when": 1796878264924,
+      "tag": "0061_quiet_revanche",
       "breakpoints": true
     }
   ]

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f324056c-1c63-4b63-a125-b5789c8566e9",
+  "id": "5ee797fb-9038-4cc0-b8e1-6656d8f6da56",
   "prevId": "44a7b032-cbb4-4518-8df8-1aeadb873d7a",
   "tables": {
     "agent_items": {
@@ -1633,6 +1633,118 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "course_lockdowns": {
+      "name": "course_lockdowns",
+      "columns": {
+        "course_id": {
+          "name": "course_id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "app_mode": {
+          "name": "app_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'off'"
+        },
+        "apps": {
+          "name": "apps",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "site_mode": {
+          "name": "site_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'off'"
+        },
+        "sites": {
+          "name": "sites",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "locked": {
+          "name": "locked",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "lock_message": {
+          "name": "lock_message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch())"
+        }
+      },
+      "indexes": {
+        "course_lockdowns_enabled": {
+          "name": "course_lockdowns_enabled",
+          "columns": [
+            "enabled"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "course_lockdowns_course_id_courses_id_fk": {
+          "name": "course_lockdowns_course_id_courses_id_fk",
+          "tableFrom": "course_lockdowns",
+          "tableTo": "courses",
+          "columnsFrom": [
+            "course_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "course_lockdowns_app_mode": {
+          "name": "course_lockdowns_app_mode",
+          "value": "\"course_lockdowns\".\"app_mode\" IN ('off', 'allow', 'block')"
+        },
+        "course_lockdowns_site_mode": {
+          "name": "course_lockdowns_site_mode",
+          "value": "\"course_lockdowns\".\"site_mode\" IN ('off', 'allow', 'block')"
+        }
+      }
+    },
     "courses": {
       "name": "courses",
       "columns": {
@@ -3146,22 +3258,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'plain'"
-        },
-        "multi": {
-          "name": "multi",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "time_limit": {
-          "name": "time_limit",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 60
         }
       },
       "indexes": {},

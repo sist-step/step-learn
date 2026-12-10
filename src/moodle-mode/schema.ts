@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { blob, customType, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { CodeFiles, ConstraintResult, GradingStatus } from '../features/code/code'
+import { LIST_MODES } from '../features/lockdown/lockdown'
 import type { QuizAnswerRecord } from '../features/quiz/quiz'
 import type { RunResult } from '../features/code/sandbox'
 
@@ -404,4 +405,23 @@ export const presentationItems = sqliteTable('presentation_items', {
   allReleased: integer('all_released').notNull().default(0),
   syncedAt: integer('synced_at'),
   exportedAt: integer('exported_at'),
+})
+
+/** コースごとの PC の制限（features/lockdown）。通常モードの course_lockdowns と同じ形。完全移行では引き継がない */
+export const courseLockdowns = sqliteTable('course_lockdowns', {
+  /** Moodle のコース ID */
+  courseId: integer('course_id').primaryKey(),
+  enabled: integer('enabled').notNull().default(0),
+  appMode: text('app_mode', { enum: LIST_MODES }).notNull().default('off'),
+  apps: text('apps', { mode: 'json' }).$type<string[]>().notNull().default([]),
+  siteMode: text('site_mode', { enum: LIST_MODES }).notNull().default('off'),
+  sites: text('sites', { mode: 'json' }).$type<string[]>().notNull().default([]),
+  blocking: integer('blocking').notNull().default(0),
+  watching: integer('watching').notNull().default(0),
+  locked: integer('locked').notNull().default(0),
+  lockMessage: text('lock_message').notNull().default(''),
+  updatedAt: integer('updated_at')
+    .notNull()
+    .default(now)
+    .$onUpdate(() => now),
 })

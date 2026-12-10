@@ -36,6 +36,7 @@ import { isHtmlFile, previewKind } from '../lib/preview'
 import { formatBytes } from '../lib/bytes'
 import { findLessons, lessonWhen, type LessonWhen, type Lessons } from '../lib/section-date'
 import { MAX_FILE_SIZE } from '../lib/storage'
+import { ToolsMenu } from '../features/lockdown/components/tools-menu'
 import { MOODLE_DISPLAY_LABELS, isExactDisplay } from '../moodle/display'
 import { extraKindOf, type ExtraKind, type ExtraKindEntry } from './extra-kinds'
 import type { CourseLayout, ItemCompletion, MItem, MSection, TilesLayout, TopcollLayout } from './mapping'
@@ -44,7 +45,17 @@ import { TileArt } from './tile-art'
 
 // ---------------------------------------------------------------- ログイン
 
-export const LoginPage = ({ moodleHref, next = '', error }: { moodleHref: string; next?: string; error?: string }) => (
+export const LoginPage = ({
+  moodleHref,
+  next = '',
+  error,
+  lockdownProgram,
+}: {
+  moodleHref: string
+  next?: string
+  error?: string
+  lockdownProgram: boolean
+}) => (
   <AuthShell>
     <div class="auth-card">
       <h1>おかえりなさい</h1>
@@ -66,6 +77,7 @@ export const LoginPage = ({ moodleHref, next = '', error }: { moodleHref: string
         </Button>
       </div>
     </div>
+    <ToolsMenu lockdownReady={lockdownProgram} />
   </AuthShell>
 )
 
