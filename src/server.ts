@@ -55,6 +55,8 @@ const presentation = config.moodle
   ? await import('./moodle-mode/presentation')
   : await import('./features/presentation/presentation-access')
 const presentationIo = presentation.attach(httpServer as HttpServer)
+const quizPlay = config.moodle ? await import('./moodle-mode/quiz') : await import('./features/quiz/play-access')
+const quizPlayIo = quizPlay.attach(httpServer as HttpServer)
 const { flushCollabRooms } = await import('./features/collab/collab-server')
 
 // 処理中の要求を待ち続けないのは、AI の応答のストリームなどが終わらないと、Docker が待ち切れずに強制終了し（compose.yaml の stop_grace_period）、DB を閉じられないため
@@ -75,6 +77,7 @@ const shutdown = () => {
   setTimeout(exit, SHUTDOWN_DEADLINE)
   closeLiveStreams()
   void presentationIo.close()
+  void quizPlayIo.close()
   void collabIo.close()
   void io.close(exit)
   ;(httpServer as HttpServer).closeIdleConnections()

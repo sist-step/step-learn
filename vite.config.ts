@@ -130,6 +130,8 @@ export default defineConfig(({ command }) => ({
             config.moodle ? '/src/moodle-mode/presentation.ts' : '/src/features/presentation/presentation-access.ts',
           )
           presentation.attach(httpServer)
+          const quizPlay = await server.ssrLoadModule(config.moodle ? '/src/moodle-mode/quiz.ts' : '/src/features/quiz/play-access.ts')
+          quizPlay.attach(httpServer)
         })
       },
     },

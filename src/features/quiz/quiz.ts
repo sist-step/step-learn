@@ -56,7 +56,7 @@ type BlankLayout = (typeof BLANK_LAYOUTS)[number]
 const BLANK_FILLS = ['type', 'pick'] as const
 type BlankFill = (typeof BLANK_FILLS)[number]
 
-/** 学生に出す画面の見た目。game は中学生向けで、3D のダンジョンの扉を 1 問ずつ正解して開けながら進み、点数は問題ごとの最初の答えで数える */
+/** 学生に出す画面の見た目。game は中学生向けで、3D の宇宙ステーションのゲートを 1 問ずつ正解して開けながら進み、点数は問題ごとの最初の答えで数える */
 export const QUIZ_LOOKS = ['plain', 'game'] as const
 
 export type QuizLook = (typeof QUIZ_LOOKS)[number]
@@ -64,6 +64,15 @@ export type QuizLook = (typeof QUIZ_LOOKS)[number]
 export const QUIZ_LOOK_LABELS: Record<QuizLook, string> = { plain: '標準', game: 'ゲーム' }
 
 export const isQuizLook = (v: unknown): v is QuizLook => QUIZ_LOOKS.some((look) => look === v)
+
+/** マルチプレイの、1 問の制限時間（秒）。欄の値を数にしないで選ばせるのは、短すぎる・長すぎる時間で授業が止まらないようにするため */
+export const QUIZ_TIME_LIMITS = ['20', '30', '45', '60', '90', '120', '180', '300'] as const
+
+export const DEFAULT_TIME_LIMIT = 60
+
+export const isQuizTimeLimit = (v: unknown): v is (typeof QUIZ_TIME_LIMITS)[number] => QUIZ_TIME_LIMITS.some((limit) => limit === v)
+
+export const timeLimitLabel = (seconds: number) => (seconds % 60 === 0 ? `${seconds / 60} 分` : `${seconds} 秒`)
 
 const MAX_QUIZ_QUESTIONS = 50
 const MAX_QUIZ_PROMPT_LENGTH = 2000
@@ -764,9 +773,23 @@ export type QuizSettings = {
   /** 採点のあとに、不正解だった問題の正解と解説も見せるか（0 / 1） */
   showAnswers: number
   look: QuizLook
+  /** ゲームの見た目を、クラスの全員で同じ進み具合で遊ぶ（0 / 1）。進めるのは教師（features/quiz/play-server.ts） */
+  multi: number
+  /** マルチプレイの、1 問の制限時間（秒） */
+  timeLimit: number
 }
 
-export const DEFAULT_QUIZ_SETTINGS: QuizSettings = { questions: [], passPercent: DEFAULT_PASS_PERCENT, showAnswers: 1, look: 'plain' }
+export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
+  questions: [],
+  passPercent: DEFAULT_PASS_PERCENT,
+  showAnswers: 1,
+  look: 'plain',
+  multi: 0,
+  timeLimit: DEFAULT_TIME_LIMIT,
+}
+
+/** マルチプレイで出す小テストか。標準の見た目では、設定が残っていても 1 人ずつ受ける */
+export const isMultiQuiz = (settings: Pick<QuizSettings, 'look' | 'multi'>) => settings.look === 'game' && settings.multi === 1
 
 /** Moodle モードの extra_items の data（extra-kinds.tsx の quiz の toData が作る）を、小テストの設定として読む */
 export const quizSettingsOf = (data: Record<string, unknown>): QuizSettings => ({
@@ -774,6 +797,8 @@ export const quizSettingsOf = (data: Record<string, unknown>): QuizSettings => (
   passPercent: typeof data.passPercent === 'number' ? data.passPercent : DEFAULT_PASS_PERCENT,
   showAnswers: data.showAnswers === 0 ? 0 : 1,
   look: isQuizLook(data.look) ? data.look : 'plain',
+  multi: data.multi === 1 ? 1 : 0,
+  timeLimit: typeof data.timeLimit === 'number' ? data.timeLimit : DEFAULT_TIME_LIMIT,
 })
 
 // ---------------------------------------------------------------- 出題

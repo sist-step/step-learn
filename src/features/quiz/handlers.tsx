@@ -4,12 +4,15 @@ import { Hono, type Context } from 'hono'
 import { coursePath } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
 import { type Form, intParam, readFields, readForm, redirectWith } from '../../lib/http'
+import { playRoomKey } from './play'
+import { playAnswer, playClose, playFinish, playNext, playReset } from './play-server'
 import {
   MAX_QUIZ_ATTEMPTS,
   answerField,
   bestScore,
   gradeQuiz,
   isCorrectAnswer,
+  isMultiQuiz,
   readQuizAnswer,
   reviewQuiz,
   scoreOf,
@@ -34,6 +37,10 @@ export type QuizBackend = {
   /** URL のコースとアイテムを、ログインしている人が開けるなら、設定と置き場所を返す。開けなければ null */
   resolve: (c: C) => Promise<QuizContext | null>
 }
+
+/** マルチプレイで覚えておく答えの、1 つの欄の長さと、欄の数の上限。これより長い答えを受け付ける形式はない（quiz.ts の readQuizAnswer が切る） */
+const MAX_PLAY_ANSWER = 20_000
+const MAX_PLAY_VALUES = 500
 
 // 短くしないのは、遊んでいる途中で休んでも、最初の答えを忘れないようにするため
 const FIRST_ANSWER_TTL = 6 * 60 * 60 * 1000
@@ -68,7 +75,8 @@ export function createQuizHandlers({ resolve }: QuizBackend) {
 
   async function submit(c: C) {
     const ctx = await open(c)
-    if (!ctx || ctx.access.role !== 'student') return c.notFound()
+    // マルチプレイの受験は、教師が結果を出すときに残す（control）
+    if (!ctx || ctx.access.role !== 'student' || isMultiQuiz(ctx.settings)) return c.notFound()
     const { settings, store, page } = ctx
     const userId = c.var.user!.id
     if (settings.questions.length === 0) return redirectWith(c, page, '問題がまだありません。', 'error')
@@ -91,12 +99,13 @@ export function createQuizHandlers({ resolve }: QuizBackend) {
   }
 
   /**
-   * ゲームの見た目で、扉のレバーを引いたときに、問題 1 つの答えを確かめる。正解なら解説も返す（まちがえたあとの正解で、client.ts が見せる）。
+   * ゲームの見た目で、ゲートの端末の「ロックを解除する」を押したときに、問題 1 つの答えを確かめる。正解なら解説も返す（まちがえたあとの正解で、client.ts が見せる）。
    * 教師も使えるのは、プレビューで扉を開けて先の部屋を確かめられるようにするため。受験は残さない（採点はゴールの submit）
    */
   async function check(c: C) {
     const ctx = await open(c)
-    if (!ctx || ctx.settings.look !== 'game') return c.notFound()
+    // マルチプレイでは使わせないのは、時間になる前に、正解かどうかを確かめられてしまうため
+    if (!ctx || ctx.settings.look !== 'game' || isMultiQuiz(ctx.settings)) return c.notFound()
     const userId = c.var.user!.id
     const key = playKey(ctx, userId)
     if (checkLimit.retryAfter(key)) return c.json({ error: 'しばらく待ってから、もう一度ためしてね。' }, 429)
@@ -114,6 +123,56 @@ export function createQuizHandlers({ resolve }: QuizBackend) {
       firstAnswers.set(key, { at: Date.now(), answers })
     }
     return c.json(correct ? { correct, explanation: q.explanation } : { correct })
+  }
+
+  // ---------------------------------------------------------------- マルチプレイ
+
+  const roomKey = (ctx: QuizContext) => playRoomKey({ courseId: ctx.access.course.id, itemId: ctx.item.id })
+
+  /** 出ている問題の答えを送る。時間になるまでは送り直せて、採点は、しめきりのときにまとめて行う（play-server.ts） */
+  async function answer(c: C) {
+    const ctx = await open(c)
+    if (!ctx || !isMultiQuiz(ctx.settings) || ctx.access.role !== 'student') return c.notFound()
+    const userId = c.var.user!.id
+    const key = playKey(ctx, userId)
+    if (checkLimit.retryAfter(key)) return c.json({ error: 'しばらく待ってから、もう一度ためしてね。' }, 429)
+    checkLimit.hit(key)
+    const form = await readForm(c)
+    const q = ctx.settings.questions.find((other) => other.id === form.q)
+    if (!q) return c.notFound()
+    const field = answerField(q)
+    // 文字だけを覚えるのは、時間になるまでメモリに持つので、答えの欄の名前で送られたファイルまで抱えないようにするため
+    const raw = form[field]
+    const texts = (Array.isArray(raw) ? raw : [raw]).filter((v) => typeof v === 'string').map((v) => v.slice(0, MAX_PLAY_ANSWER))
+    const value = Array.isArray(raw) ? texts.slice(0, MAX_PLAY_VALUES) : (texts[0] ?? '')
+    return c.json({ ok: playAnswer(roomKey(ctx), userId, q.id, { [field]: value }) })
+  }
+
+  /** 教師が進める（スタート・しめきる・次の問題・結果を出す・やり直す）。その場の全員の画面が、同じ進み具合になる */
+  async function control(c: C) {
+    const ctx = await manage(c)
+    const fields = await readFields(c, 'quizPlay')
+    if (!ctx || !fields || !isMultiQuiz(ctx.settings)) return c.notFound()
+    const { settings, store } = ctx
+    const key = roomKey(ctx)
+    switch (fields.op) {
+      case 'next':
+        return c.json({ ok: playNext(key, settings.questions, settings.timeLimit, settings.showAnswers === 1) })
+      case 'close':
+        return c.json({ ok: playClose(key) })
+      case 'reset':
+        return c.json({ ok: playReset(key) })
+      case 'finish': {
+        const answers = playFinish(key, settings.questions.length)
+        if (!answers) return c.json({ ok: false })
+        // 受けられる回数の上限を確かめないのは、教師が授業で一斉に始めた回で、上限に達した学生の分だけが残らなくなるため
+        for (const [userId, forms] of answers) {
+          const graded = gradeQuiz(settings.questions, (field, q) => forms.get(q.id)?.[field])
+          store.record(userId, graded, settings.passPercent)
+        }
+        return c.json({ ok: true, recorded: answers.size })
+      }
+    }
   }
 
   // ---------------------------------------------------------------- 教師: 受験結果を見る
@@ -191,7 +250,7 @@ export function createQuizHandlers({ resolve }: QuizBackend) {
     )
   }
 
-  return { submit, check, list, show, grade }
+  return { submit, check, answer, control, list, show, grade }
 }
 
 /** /courses の下に組み込むルート。ログインの確認は、組み込む側で先に済ませておく */
@@ -199,6 +258,8 @@ export function quizRoutes(h: ReturnType<typeof createQuizHandlers>) {
   const app = new Hono<AppEnv>()
   app.post('/:id/items/:iid/quiz/submit', h.submit)
   app.post('/:id/items/:iid/quiz/check', h.check)
+  app.post('/:id/items/:iid/quiz/answer', h.answer)
+  app.post('/:id/items/:iid/quiz/play', h.control)
   app.get('/:id/items/:iid/quiz/results', h.list)
   app.get('/:id/items/:iid/quiz/results/:uid', h.show)
   app.post('/:id/items/:iid/quiz/results/:uid/grade', h.grade)
