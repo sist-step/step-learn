@@ -60,9 +60,12 @@ const LOGIN_FAILED = 'ログインできませんでした。もう一度お試�
 export function showLogin(c: C) {
   if (c.var.user) return c.redirect('/dashboard')
   if (c.req.query('loggedout')) return redirectWith(c, '/login', 'ログアウトしました。', 'info')
-  return c.render(<LoginPage moodleHref={moodleUrl('/')} next={c.req.query('next') ?? ''} lockdownProgram={programReady()} />, {
-    title: 'ログイン',
-  })
+  return c.render(
+    <LoginPage moodleHref={moodleUrl('/local/steplearn/classic.php')} next={c.req.query('next') ?? ''} lockdownProgram={programReady()} />,
+    {
+      title: 'ログイン',
+    },
+  )
 }
 
 export async function startLogin(c: C) {
@@ -70,8 +73,13 @@ export async function startLogin(c: C) {
 }
 
 // POST の startLogin を使い回さないのは、Moodle（別オリジン）からのフォーム送信は CSRF の検証で弾かれるため
-/** Moodle の画面にある「新しい STEP Learn を使う」から来たとき */
-export const startLoginFromMoodle = (c: C) => redirectToMoodleLogin(c, '/dashboard')
+/** Moodle の画面にある「新しい STEP Learn を使う」や、Moodle の画面を開いて STEP Learn に移されたとき */
+export async function startLoginFromMoodle(c: C) {
+  const next = safeNext(c.req.query('next'))
+  // ログイン済みでも Moodle を経由し直さないのは、Moodle の画面を開くたびに STEP Learn のセッションが増えていくため
+  if (c.var.user) return c.redirect(next, 303)
+  return redirectToMoodleLogin(c, next)
+}
 
 async function redirectToMoodleLogin(c: C, next: string) {
   const state = randomString()
@@ -195,7 +203,7 @@ export async function showCourse(c: C) {
       extraKinds={addableExtraKinds(loaded.course)}
       openSection={Number(c.req.query('section')) || undefined}
       revision={await revisionOf(loaded)}
-      moodleCourseUrl={moodleUrl(`/course/view.php?id=${id}`)}
+      moodleCourseUrl={moodleUrl(`/local/steplearn/classic.php?course=${id}`)}
     />,
     { title: loaded.access.course.title },
   )

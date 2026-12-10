@@ -48,4 +48,6 @@ $string['privacy:metadata:steplearn:userid'] = 'ユーザー ID';
 $string['privacy:metadata:steplearn:username'] = 'ユーザー名';
 $string['privacy:metadata:steplearn:fullname'] = '氏名';
 $string['privacy:metadata:steplearn:email'] = 'メールアドレス';
+$string['redirect'] = 'Moodle を開いた人を STEP Learn に移す';
+$string['redirect_desc'] = 'ログイン画面・サイトホーム・ダッシュボード・マイコース・コースの画面を開いた人を、STEP Learn の同じ画面に移します。STEP Learn の「旧STEP Learnに移動」を選んだ人には、ログアウトするまで Moodle の画面を出します。活動の画面と、活動に向かう途中のログインは移しません。STEP Learn が止まっているときは /local/steplearn/classic.php から Moodle の画面を開けます。';
 $string['steplearn:exchangecode'] = 'ログインのコードを STEP Learn のトークンに交換する';

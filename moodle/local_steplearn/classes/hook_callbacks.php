@@ -16,12 +16,13 @@
 
 namespace local_steplearn;
 
+use core\hook\output\before_http_headers;
 use core\hook\output\before_standard_top_of_body_html_generation;
 use core_courseformat\hook\after_course_content_updated;
 use html_writer;
 
 /**
- * 移行の期間の案内と、コースの変更の通知。
+ * 移行の期間の案内と STEP Learn への移動、コースの変更の通知。
  *
  * @package    local_steplearn
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -34,6 +35,15 @@ class hook_callbacks {
      */
     public static function after_course_content_updated(after_course_content_updated $hook): void {
         backchannel::course_changed((int) $hook->course->id);
+    }
+
+    /**
+     * Moodle の入口の画面を開いた人を STEP Learn に移す。
+     *
+     * @param before_http_headers $hook
+     */
+    public static function before_http_headers(before_http_headers $hook): void {
+        entry_redirect::apply();
     }
 
     /**
