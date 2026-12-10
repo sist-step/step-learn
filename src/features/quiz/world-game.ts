@@ -7,6 +7,9 @@ import {
   Color,
   FogExp2,
   HemisphereLight,
+  Mesh,
+  MeshStandardMaterial,
+  OctahedronGeometry,
   PerspectiveCamera,
   PointLight,
   Points,
@@ -15,14 +18,14 @@ import {
   SpotLight,
   Vector3,
   type Material,
-  type Mesh,
-  type MeshStandardMaterial,
   type WebGLRenderer,
 } from 'three'
 import { $$, flushStyle } from '../../client/dom'
+import { PLAY_EMOTES } from './play'
 import { playLinks } from './play-link'
 import { createCrew } from './world-crew'
-import { BODY, HALL, HOP, createLayout, inside, worldOf, yawOf, type Spot } from './world-layout'
+import { BODY, FLOAT, HALL, HOP, STEP_UP, ceilingOf, createLayout, inside, worldOf, yawOf, type Spot } from './world-layout'
+import { SOUND_LABELS, createSound, type SoundName } from './world-sound'
 import {
   createEnvironment,
   createHall,
@@ -98,6 +101,18 @@ const TELL = 0.1
 /** ジャンプを押してから、足が着くまで待つ時間（秒）と、着地でひざを曲げる深さ（m。落ちてきた速さ 1 m/s あたり） */
 const HOP_WAIT = 0.14
 const HOP_DIP = 0.02
+/** 着地で目が沈む深さの上限（m）と、跳んだときに頭の上に残すすき間（m） */
+const DIP_MAX = 0.3
+const HEADROOM = 0.2
+/** 台（2 階の床と階段）の横の面から、体の真ん中を離しておく距離。体の半径（BODY）より小さくするのは、階段で 2 つ先の段にぶつかって上がれなくなるため */
+const DECK_PAD = 0.12
+/** クリスタルに手が届く距離（m）と、区画ごとに振る番号の幅 */
+const GEM_REACH = 0.75
+const GEM_SLOTS = 8
+/** マウスの固定を頼み直してから、だめだったとみなすまでの時間（ミリ秒） */
+const REGRAB_WAIT = 400
+/** 足音を鳴らす歩幅（stride の進み） */
+const STEP_EVERY = Math.PI / 2
 const TELL_STILL = 10
 /** 地図に入れる範囲（m）と、描き直す間隔（フレーム） */
 const MAP_SPAN = 64
@@ -112,6 +127,7 @@ const MOVES: Partial<Record<string, [forward: number, strafe: number]>> = {
   ArrowDown: [-1, 0],
 }
 const TURNS: Partial<Record<string, number>> = { ArrowLeft: 1, ArrowRight: -1 }
+const EMOTE_KEYS: Partial<Record<string, number>> = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 }
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 /** 端末の画面の四隅（左上・右上・右下・左下）。1 は右・下 */
@@ -244,6 +260,26 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   dust.frustumCulled = false
   scene.add(dust)
 
+  // 集めるもの（クリスタル）。数が少ないので、1 つずつ別の Mesh にする
+  const gemGeometry = new OctahedronGeometry(0.2)
+  const gemMaterial = new MeshStandardMaterial({
+    color: 0x9ff3ff,
+    emissive: 0x35d6ff,
+    emissiveIntensity: 2.4,
+    roughness: 0.2,
+    metalness: 0.1,
+  })
+  const gems = layout.stages.flatMap((stage, n) =>
+    stage.gems.slice(0, GEM_SLOTS).map((gem, i) => {
+      const mesh = new Mesh(gemGeometry, gemMaterial)
+      mesh.scale.set(1, 1.5, 1)
+      mesh.visible = false
+      scene.add(mesh)
+      return { id: n * GEM_SLOTS + i, stage: n, gem, mesh }
+    }),
+  )
+  const sound = createSound()
+
   // ---------------------------------------------------------------- 状態
 
   let playing = false
@@ -258,6 +294,7 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   let escaping = false
   /** 解説を閉じたあとに、マウスを固定し直すか */
   let relock = false
+  let regrab = 0
   let dirty = true
   /** 端末を開いているゲート（count ならメインコアの制御盤） */
   let shown = -1
@@ -284,6 +321,15 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   let wish = 0
   /** ジャンプした回数（ほかの人に知らせる） */
   let hops = 0
+  /** 足の下の台の高さ（床は 0）と、足が着いているか。lift は、床から足までの高さ */
+  let ground = 0
+  let footed = true
+  let paces = 0
+  /** 見つけたクリスタル（gems の id） */
+  const found = new Set<number>()
+  /** リアクションを送った回数と、最後に送った種類（ほかの人に知らせる） */
+  let emotes = 0
+  let emoteKind = 0
   let usable = -1
   /** 手が届く端末の画面 */
   let near: Mesh | null = null
@@ -298,7 +344,7 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   let turn = -1
   let told = 0
   let still = 0
-  const last = { x: 0, z: 0, yaw: 0, busy: false, hops: 0 }
+  const last = { x: 0, z: 0, yaw: 0, busy: false, hops: 0, floor: 0, found: 0, emote: 0 }
   const pos = new Vector3()
   const speed = { x: 0, z: 0 }
   const keys = new Set<string>()
@@ -316,6 +362,14 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
   const locked = () => !!document.pointerLockElement && document.pointerLockElement === canvas()
   const announce = (text: string) => (flash = { text, left: 3.2 })
   const chart = host.querySelector<HTMLCanvasElement>('[data-qg-map]')
+  const gemBox = host.querySelector<HTMLElement>('[data-qg-gems]')
+  const gemCount = host.querySelector<HTMLElement>('[data-qg-gem-count]')
+  const gemTotal = host.querySelector<HTMLElement>('[data-qg-gem-total]')
+  if (gemBox) gemBox.hidden = gems.length === 0
+  if (gemTotal) gemTotal.textContent = String(gems.length)
+  const soundLabels = $$<HTMLElement>('[data-qg-sound-label]', host)
+  const showSound = () => soundLabels.forEach((label) => (label.textContent = SOUND_LABELS[sound.level()]))
+  showSound()
   /** いま、n 番目のゲートの問題に答えられるか。マルチプレイでは、進行役がその問題を始めている間だけ */
   const ready = (n: number) => !multi || (n < count && phase === 'question' && turn === n)
   const waiting = () => (phase === 'lobby' ? 'スタートを待っています' : '次の問題を待っています')
@@ -548,6 +602,7 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     }
     if (open === value) return
     open = value
+    if (value) sound.play('open')
     root.toggleAttribute('data-qg-open', value)
     release()
     if (value) {
@@ -576,6 +631,8 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     escaping = false
     release()
     if (value) {
+      // 音は、押したその場でしか鳴らせるようにできない（ブラウザが、操作の外で作った音を止めたままにする）
+      sound.unlock()
       start()
       canvas()?.focus()
       grab()
@@ -605,7 +662,8 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     speed.x = speed.z = 0
     pitch = 0
     eye = EYE
-    lift = rise = wish = 0
+    lift = rise = wish = ground = 0
+    footed = true
     for (const gate of gates) gate.open = gate.passed ? 1 : 0
   }
 
@@ -636,6 +694,8 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       gate.denied = 0
       for (const mesh of gate.sector?.status ?? []) mesh.material = passed ? kit.green : kit.red
       paint(n)
+      // マルチプレイの正誤の音は、結果が届いたときに play-client.ts が鳴らす（開いても、正解とは限らない）
+      if (passed && playing && !multi) sound.play('right')
       // 解説が出るときは、読み終えるまで端末を開いておく。解説も、端末の画面に映すため
       if (passed && playing) {
         if (root.hasAttribute('data-qg-explaining')) {
@@ -660,7 +720,15 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       const held = hold
       hold = -1
       if (held >= 0 && playing) unlocked(held)
-      if (relock && playing && !locked()) setPaused(true)
+      if (relock && playing && !locked()) {
+        // 「つづける」を押さずに閉じた（次の問題が始まった）。すぐに止まった画面を出さないのは、進行役が G キーで進めるたびに止まってしまうため。
+        // 自分で外した固定は、操作の外でも頼み直せるので、まず頼み、断られたときだけ止まった画面を出す
+        grab(true)
+        clearTimeout(regrab)
+        regrab = window.setTimeout(() => {
+          if (playing && !paused && !open && !explaining && !locked()) setPaused(true)
+        }, REGRAB_WAIT)
+      }
       relock = false
     }
   }
@@ -673,6 +741,7 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     // ゲートの前にいるときだけ。通りすぎたあとや、遠くにいるときに、壁を越えて引き寄せないため
     if (at === n && Math.hypot(back.x - pos.x, back.z - pos.z) < WATCH_NEAR) watch = { gate: gates[n], at: back, yaw: yawOf(gate.q) }
     announce(multi ? `ゲート ${n + 1} がひらいた！` : `ゲート ${n + 1} のロックを解除した！`)
+    sound.play('gate')
   }
 
   // client.ts から直接呼ばせないのは、three.js を読み込む前の解答を、読み込んだあとで取りこぼさないため
@@ -688,6 +757,8 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     else if (target.closest('[data-qg-note]')) open ? setOpen(null) : openLive()
     else if (target.closest('[data-qg-close]')) setOpen(null)
     else if (target.closest('[data-qg-use]')) use()
+    else if (target.closest('[data-qg-sound]')) cycleSound()
+    else if (target.closest('[data-qg-emote]')) emote(Number(target.closest<HTMLElement>('[data-qg-emote]')?.dataset.qgEmote))
     else if (target.closest('[data-qg-explain-close]')) {
       // マウスの固定は、押したその場でしか頼めないので、client.ts が解説を閉じるのを待たずにここで頼む
       relock = false
@@ -696,6 +767,9 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     }
   }
   root.addEventListener('click', onClick)
+  // マルチプレイの合図（play-client.ts の ring）
+  const onSound = (e: Event) => sound.play((e as CustomEvent<SoundName>).detail)
+  root.addEventListener('qg:sound', onSound)
   // マウスが外れたら止める。止めずに続けると、Esc を押したあと、マウスを動かしても視点が回らない理由が分からないため
   const onLock = () => {
     asking = false
@@ -710,6 +784,7 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     if (n < 0 || !playing) return
     e.preventDefault()
     gates[n].denied = DENIED
+    sound.play('wrong')
     paint(n)
     if (message) message.textContent = 'ロックは外れなかった。答えを見直して、もう一度ためそう。'
     panel.classList.remove('is-denied')
@@ -801,6 +876,8 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     }
     const solids = at < count ? (gates[at].sector?.solids ?? []) : hallSolids
     for (const solid of solids) {
+      // 足が上の面に届いていれば、ぶつからずに上へ乗れる
+      if (solid.top !== undefined && lift >= solid.top - STEP_UP) continue
       const dx = to.x - solid.x
       const dz = to.z - solid.z
       const far = Math.hypot(dx, dz)
@@ -809,7 +886,35 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       to.x = solid.x + (dx / far) * need
       to.z = solid.z + (dz / far) * need
     }
+    for (const { rect, top } of layout.stages[at]?.decks ?? []) {
+      if (lift >= top - STEP_UP) continue
+      const [x0, x1, z0, z1] = [rect.x0 - DECK_PAD, rect.x1 + DECK_PAD, rect.z0 - DECK_PAD, rect.z1 + DECK_PAD]
+      if (to.x <= x0 || to.x >= x1 || to.z <= z0 || to.z >= z1) continue
+      // いちばん近いふちへ押し戻す（ふちに沿ってすべる）
+      const near = Math.min(to.x - x0, x1 - to.x, to.z - z0, z1 - to.z)
+      if (near === to.x - x0) to.x = x0
+      else if (near === x1 - to.x) to.x = x1
+      else if (near === to.z - z0) to.z = z0
+      else to.z = z1
+    }
     if (!allowed(to.x, to.z)) to.copy(from)
+  }
+
+  /** 足の高さ feet から乗れる、いちばん高い台（木箱・筒・2 階の床と階段）の高さ。なければ 0（床） */
+  function groundAt(feet: number) {
+    if (at >= count) return 0
+    let top = 0
+    for (const deck of layout.stages[at].decks)
+      if (deck.top > top && feet >= deck.top - STEP_UP && inside(deck.rect, pos.x, pos.z)) top = deck.top
+    for (const solid of gates[at].sector?.solids ?? [])
+      if (
+        solid.top !== undefined &&
+        solid.top > top &&
+        feet >= solid.top - STEP_UP &&
+        Math.hypot(pos.x - solid.x, pos.z - solid.z) <= solid.r
+      )
+        top = solid.top
+    return top
   }
 
   const next = new Vector3()
@@ -839,24 +944,86 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     const moved = Math.hypot(next.x - pos.x, next.z - pos.z)
     pos.copy(next)
     // 浮いている間は、歩くゆれを止める
-    pace += ((lift > 0 ? 0 : Math.min(1, moved / dt / WALK || 0)) - pace) * ease(dt, 8)
-    if (lift === 0) stride += moved * 1.75
+    pace += ((footed ? Math.min(1, moved / dt / WALK || 0) : 0) - pace) * ease(dt, 8)
+    if (!footed) return
+    stride += moved * 1.75
+    const steps = Math.floor(stride / STEP_EVERY)
+    if (steps !== paces && pace > 0.3) sound.play('step')
+    paces = steps
   }
 
   /** 跳んで、落ちる。端末を開いたあとも続けるのは、跳んでいる途中で開いたときに、宙に浮いたままにしないため */
   function hop(dt: number, control: boolean) {
     wish = control ? Math.max(0, wish - dt) : 0
-    if (wish > 0 && lift === 0) {
+    ground = groundAt(lift)
+    // 段を上がった・下りた。目の高さは、すぐには動かさずに、あとから追いつかせる（1 段ごとに、がくがくしないように）
+    if (lift < ground || (footed && rise === 0 && lift - ground <= STEP_UP)) {
+      eye += lift - ground
+      lift = ground
+      rise = 0
+    }
+    footed = lift === ground && rise <= 0
+    if (footed) rise = 0
+    if (wish > 0 && footed) {
       wish = 0
       rise = HOP.speed
       hops = (hops + 1) % 256
+      footed = false
+      sound.play('jump')
     }
-    if (lift === 0 && rise === 0) return
+    if (footed) return
     lift += rise * dt
     rise -= HOP.gravity * dt
-    if (lift > 0) return
-    eye += rise * HOP_DIP
-    lift = rise = 0
+    // 頭が天井に当たったら、そこから落ちはじめる
+    const roof = Math.max(ground, (at < count ? ceilingOf(layout.stages[at], pos.x, pos.z) : HALL.height) - EYE - HEADROOM)
+    if (rise > 0 && lift > roof) {
+      lift = roof
+      rise = 0
+    }
+    const floor = groundAt(lift)
+    if (lift > floor) return
+    eye = Math.max(EYE - DIP_MAX, eye + rise * HOP_DIP)
+    lift = ground = floor
+    rise = 0
+    footed = true
+    sound.play('land')
+  }
+
+  /** クリスタルを回して浮かせ、手が届いたら拾う */
+  function collect(time: number, control: boolean) {
+    for (const { id, stage, gem, mesh } of gems) {
+      mesh.visible = !found.has(id) && visible(stage)
+      if (!mesh.visible) continue
+      mesh.rotation.y = time * 1.6 + id
+      mesh.position.set(gem.x, gem.y + Math.sin(time * 2.2 + id) * 0.06, gem.z)
+      if (!control || stage !== at) continue
+      if (Math.hypot(pos.x - gem.x, pos.z - gem.z) > GEM_REACH || Math.abs(lift + FLOAT - gem.y) > GEM_REACH) continue
+      found.add(id)
+      mesh.visible = false
+      sound.play('pick')
+      announce(
+        found.size === gems.length
+          ? `クリスタルをぜんぶ見つけた！（${gems.length} 個）`
+          : `クリスタルを見つけた（${found.size} / ${gems.length}）`,
+      )
+      if (gemCount) gemCount.textContent = String(found.size)
+    }
+  }
+
+  /** リアクションを送る。ほかの人には、頭の上にスタンプが出る */
+  function emote(kind: number) {
+    if (!multi || !playing || !PLAY_EMOTES[kind]) return
+    emotes = (emotes + 1) % 32
+    emoteKind = kind
+    sound.play('emote')
+    announce(`${PLAY_EMOTES[kind]} を送ったよ`)
+  }
+
+  function cycleSound() {
+    sound.cycle()
+    sound.unlock()
+    showSound()
+    sound.play('open')
   }
 
   /** 端末の前へ、道すじをたどって歩いていく */
@@ -1086,11 +1253,15 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     told += dt
     if (!link || !playing || told < TELL) return
     told = 0
+    const sent = emotes * 8 + emoteKind
     const moved =
       Math.abs(pos.x - last.x) + Math.abs(pos.z - last.z) > 0.01 ||
       Math.abs(yaw - last.yaw) > 0.01 ||
       open !== last.busy ||
-      hops !== last.hops
+      hops !== last.hops ||
+      ground !== last.floor ||
+      found.size !== last.found ||
+      sent !== last.emote
     still = moved ? 0 : still + 1
     if (!moved && still % TELL_STILL) return
     last.x = pos.x
@@ -1098,7 +1269,10 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     last.yaw = yaw
     last.busy = open
     last.hops = hops
-    link.move(pos.x, pos.z, yaw, at, open, hops)
+    last.floor = ground
+    last.found = found.size
+    last.emote = sent
+    link.move({ x: pos.x, z: pos.z, yaw, stage: at, busy: open, hops, floor: ground, found: found.size, emote: sent })
   }
 
   /** 右上の地図。自分を真ん中に、向いているほうを上にして、これまでに見えた区画と、ほかの人を描く */
@@ -1126,7 +1300,8 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     })
     for (const mate of playLinks.get(root)?.mates() ?? []) {
       if (!mate.at || mate.at.stage > reached) continue
-      paper.fillStyle = mate.host ? '#ffe9a8' : '#eaf8fc'
+      // 進行役の地図では、答えを送った人を緑にする（sent は、進行役にだけ届く）
+      paper.fillStyle = mate.host ? '#ffe9a8' : mate.sent ? '#5fe07a' : '#eaf8fc'
       paper.beginPath()
       paper.arc(mate.at.x, mate.at.z, 1.1, 0, Math.PI * 2)
       paper.fill()
@@ -1174,6 +1349,7 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       }
       hop(dt, control)
       locate()
+      collect(time, control)
       const c = at
       showSectors(c)
       gates.forEach((gate, n) => {
@@ -1238,7 +1414,21 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
         else if (!locked()) setPaused(!paused)
         return true
       }
+      // 進行役は、歩いている間はマウスでボタンを押せないので、キーでも進められるようにする。結果のカードを出している間と、止まっている間も進められる
+      if (code === 'KeyG' && leading) {
+        if (down && !repeat) root.querySelector<HTMLButtonElement>('[data-qg-go]:not([hidden])')?.click()
+        return true
+      }
+      if (code === 'KeyM') {
+        if (down && !repeat) cycleSound()
+        return true
+      }
       if (paused || open || explaining) return false
+      const kind = EMOTE_KEYS[code]
+      if (multi && kind !== undefined) {
+        if (down && !repeat) emote(kind)
+        return true
+      }
       if (code === 'KeyE' || code === 'Enter') {
         if (down) use()
         return true
@@ -1249,11 +1439,6 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
       }
       if (code === 'Space') {
         if (down) wish = HOP_WAIT
-        return true
-      }
-      // 進行役は、歩いている間はマウスでボタンを押せないので、キーでも進められるようにする
-      if (code === 'KeyG' && leading) {
-        if (down) root.querySelector<HTMLButtonElement>('[data-qg-go]:not([hidden])')?.click()
         return true
       }
       if (!MOVES[code] && !TURNS[code] && code !== 'ShiftLeft' && code !== 'ShiftRight') return false
@@ -1269,6 +1454,12 @@ export function buildGame(host: HTMLElement, renderer: WebGLRenderer, lite: bool
     stop() {
       watcher.disconnect()
       root.removeEventListener('click', onClick)
+      root.removeEventListener('qg:sound', onSound)
+      clearTimeout(regrab)
+      sound.dispose()
+      for (const { mesh } of gems) scene.remove(mesh)
+      gemGeometry.dispose()
+      gemMaterial.dispose()
       root.removeEventListener('qg:wrong', onWrong)
       panel.removeEventListener('input', onInput)
       document.removeEventListener('pointerlockchange', onLock)

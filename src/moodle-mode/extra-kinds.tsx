@@ -598,6 +598,9 @@ const QuizKindFields: ExtraKind['Fields'] = ({ values, errors, idPrefix }) => {
         look={saved.look}
         multi={saved.multi}
         timeLimit={saved.timeLimit}
+        autoClose={saved.autoClose}
+        ranking={saved.ranking}
+        teams={saved.teams}
         errors={errors}
         idPrefix={idPrefix}
       />
@@ -638,6 +641,9 @@ const quiz: ExtraKind = {
       look: edited && isQuizLook(values.look) ? values.look : 'plain',
       multi: edited && values.multi === 1 ? 1 : 0,
       timeLimit: edited && typeof values.time_limit === 'number' ? values.time_limit : DEFAULT_TIME_LIMIT,
+      autoClose: edited && values.auto_close === 1 ? 1 : 0,
+      ranking: edited && values.ranking === 0 ? 0 : 1,
+      teams: edited && typeof values.teams === 'number' ? values.teams : 0,
     }
   },
   Fields: QuizKindFields,

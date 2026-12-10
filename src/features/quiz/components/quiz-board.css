@@ -1,0 +1,36 @@
+/* ===== 小テスト: マルチプレイの投影用の画面（features/quiz/views.tsx の BoardPage）。教室の後ろからも読めるように、文字を大きくする。
+   文字の大きさをトークンの段から選ばないのは、プロジェクターに映す画面で、画面の幅に合わせて大きくするため */
+.quiz-board { display: flex; flex-direction: column; gap: clamp(16px, 2.4vw, 32px); min-height: 60vh; padding: clamp(20px, 3vw, 48px); border: 1px solid var(--card-border); border-radius: var(--radius-lg); background: var(--surface); }
+.quiz-board:fullscreen { min-height: 100vh; border: 0; border-radius: 0; overflow-y: auto; }
+.quiz-board p { margin: 0; }
+.quiz-board [hidden] { display: none; }
+
+.qb-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 24px; }
+.qb-title { font-size: clamp(20px, 2.2vw, 32px); font-weight: 800; }
+.qb-gate { padding: 2px 16px; border-radius: 999px; background: var(--surface-3); font-size: clamp(16px, 1.6vw, 24px); font-weight: 800; font-variant-numeric: tabular-nums; }
+.qb-status { margin-left: auto; color: var(--text-2); font-size: clamp(14px, 1.4vw, 20px); font-weight: 700; }
+[data-qb-offline] .qb-status { color: var(--danger-text); }
+
+.qb-lobby { display: grid; flex: 1; align-content: center; justify-items: center; gap: 12px; text-align: center; }
+.qb-big { font-size: clamp(64px, 12vw, 180px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.qb-lead { color: var(--text-2); font-size: clamp(16px, 1.8vw, 26px); }
+
+.qb-prompts { margin: 0; padding: 0; list-style: none; }
+.qb-prompt { display: grid; gap: 8px; }
+.qb-prompt-no { color: var(--text-2); font-size: clamp(14px, 1.4vw, 20px); font-weight: 800; }
+.qb-prompt-text { font-size: clamp(22px, 2.8vw, 44px); font-weight: 700; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.qb-prompt-code { margin: 0; padding: 12px 16px; border-radius: var(--radius); background: var(--surface-3); font: clamp(16px, 1.8vw, 28px) / 1.6 var(--mono); overflow-x: auto; }
+
+.qb-question { display: grid; flex: 1; align-content: center; justify-items: center; gap: clamp(10px, 1.6vw, 24px); }
+.qb-clock { padding: 0 0.3em; border-radius: var(--radius-lg); font: 800 clamp(72px, 15vw, 220px) / 1.1 var(--mono); font-variant-numeric: tabular-nums; }
+[data-qb-hurry] .qb-clock { background: var(--primary); box-shadow: var(--primary-edge); color: var(--on-primary); }
+.qb-progress { width: min(720px, 100%); height: clamp(14px, 1.6vw, 24px); border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.qb-progress-fill { display: block; height: 100%; border-radius: 999px; background: var(--text); transition: inline-size var(--dur-move) var(--ease-move); }
+.qb-answered { font-size: clamp(18px, 2.2vw, 34px); font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.qb-reveal { display: grid; flex: 1; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); align-content: start; gap: clamp(16px, 2.4vw, 40px); font-size: clamp(16px, 1.7vw, 26px); }
+.qb-reveal-col { display: grid; align-content: start; gap: clamp(10px, 1.2vw, 20px); min-width: 0; }
+.qb-tally { font-size: clamp(22px, 2.6vw, 40px); font-weight: 800; font-variant-numeric: tabular-nums; }
+.qb-reveal .qg-bar-track { height: clamp(14px, 1.6vw, 26px); }
+.qb-reveal .qg-rank { padding: clamp(4px, 0.6vw, 10px) clamp(10px, 1.2vw, 20px); }
+.qb-reveal .qg-rank-team { width: 0.8em; height: 0.8em; }

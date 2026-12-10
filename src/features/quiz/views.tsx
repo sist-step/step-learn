@@ -33,6 +33,95 @@ const crumbs = (access: CourseAccess, item: QuizTarget, pageUrl: string, student
   ...(student ? [{ href: resultsUrl(access.course, item.id), label: '受験結果' }] : []),
 ]
 
+/**
+ * マルチプレイの投影用の画面。教室のプロジェクターに映して、出ている問題・残り時間・答えた人数と、しめきったあとの集計と順位を見せる。
+ * 進み具合は、サーバーから受け取って映すだけで、ここからは進めない（src/features/quiz/board-client.ts）
+ */
+export const BoardPage = ({
+  access,
+  item,
+  pageUrl,
+  room,
+  questions,
+}: {
+  access: CourseAccess
+  item: QuizTarget
+  pageUrl: string
+  /** features/quiz/play.ts の playRoomKey */
+  room: string
+  questions: { prompt: string; code: string }[]
+}) => (
+  <AppShell tone={access.course.color}>
+    <Styles
+      use={[
+        '/src/features/quiz/components/quiz.css',
+        '/src/features/quiz/components/quiz-game.css',
+        '/src/features/quiz/components/quiz-board.css',
+      ]}
+    />
+    <Breadcrumbs items={crumbs(access, item, pageUrl)} />
+    <PageHeader
+      title="投影用の画面"
+      description="教室のプロジェクターに映す画面です。進めるのは、小テストの画面の「スタート」などのボタンです。"
+      actions={
+        <>
+          <Button icon="maximize" data-qb-full>
+            全画面にする
+          </Button>
+          <Button href={pageUrl} variant="ghost" icon="chevronLeft">
+            アイテムへ戻る
+          </Button>
+        </>
+      }
+    />
+    <section class="quiz-board" data-quiz-board data-qb-room={room} data-qb-phase="lobby" aria-label={item.title}>
+      <header class="qb-head">
+        <p class="qb-title">{item.title}</p>
+        <p class="qb-gate" data-qb-gate hidden />
+        <p class="qb-status" data-qb-status role="status">
+          つないでいます…
+        </p>
+      </header>
+      <div class="qb-lobby" data-qb-lobby>
+        <p class="qb-big">
+          <span data-qb-players>0</span> 人
+        </p>
+        <p class="qb-lead">がステーションに入っています。小テストを開いて「ステーションに入る」を押そう。</p>
+      </div>
+      <ol class="qb-prompts">
+        {questions.map((q, n) => (
+          <li class="qb-prompt" data-qb-prompt hidden>
+            <p class="qb-prompt-no">ゲート {n + 1}</p>
+            <p class="qb-prompt-text">{q.prompt}</p>
+            {q.code && (
+              <pre class="qb-prompt-code">
+                <code>{q.code}</code>
+              </pre>
+            )}
+          </li>
+        ))}
+      </ol>
+      <div class="qb-question" data-qb-question hidden>
+        <p class="qb-clock" data-qb-clock aria-label="残り時間" />
+        <div class="qb-progress">
+          <span class="qb-progress-fill" data-qb-progress />
+        </div>
+        <p class="qb-answered" data-qb-answered />
+      </div>
+      <div class="qb-reveal" data-qb-reveal hidden>
+        <div class="qb-reveal-col">
+          <p class="qb-tally" data-qb-tally />
+          <div class="qg-chart" data-qb-chart hidden />
+        </div>
+        <div class="qb-reveal-col">
+          <ol class="qg-ranks" data-qb-teams aria-label="チームの得点" hidden />
+          <ol class="qg-ranks" data-qb-top aria-label="順位" hidden />
+        </div>
+      </div>
+    </section>
+  </AppShell>
+)
+
 const percentText = (score: QuizScore) => `${Math.round(quizPercent(score))}%`
 
 // 一覧と履歴の見た目（.submission・.col-score など）は、コードのアイテムの提出の画面と同じものを使う

@@ -65,7 +65,15 @@ import { presentationStore } from '../presentation/presentation-items'
 import { getPublicationSettings, publicationViewOf, savePublicationSettings } from '../publication/publication-items'
 import { folderViewOf, saveFolderSettings } from '../folder/folder-items'
 import { HTML_PAGE_CSP, fileOpening } from '../../lib/preview'
-import { DEFAULT_PASS_PERCENT, DEFAULT_TIME_LIMIT, MAX_QUIZ_JSON_LENGTH, isQuizLook, isQuizTimeLimit, readQuizForm } from '../quiz/quiz'
+import {
+  DEFAULT_PASS_PERCENT,
+  DEFAULT_TIME_LIMIT,
+  MAX_QUIZ_JSON_LENGTH,
+  isQuizLook,
+  isQuizTeamCount,
+  isQuizTimeLimit,
+  readQuizForm,
+} from '../quiz/quiz'
 import { getQuizSettings, quizStore, saveQuizSettings } from '../quiz/quiz-items'
 import { quizViewOf } from '../quiz/quiz-store'
 import { MAX_SURVEY_JSON_LENGTH, readSurveyForm } from '../survey/survey'
@@ -335,6 +343,11 @@ function quizTimeLimitField(form: Form) {
   return isQuizTimeLimit(limit) ? Number(limit) : DEFAULT_TIME_LIMIT
 }
 
+function quizTeamsField(form: Form) {
+  const teams = field(form, 'teams', 1)
+  return isQuizTeamCount(teams) ? Number(teams) : 0
+}
+
 function readItemInput(form: Form): ItemInput {
   return {
     title: field(form, 'title', 200),
@@ -373,6 +386,9 @@ function readItemInput(form: Form): ItemInput {
     look: quizLookField(form),
     multi: field(form, 'multi', 1) === '1' ? 1 : 0,
     timeLimit: quizTimeLimitField(form),
+    autoClose: field(form, 'auto_close', 1) === '1' ? 1 : 0,
+    ranking: field(form, 'ranking', 1) === '0' ? 0 : 1,
+    teams: quizTeamsField(form),
     surveyQuestions: readSurveyForm(sourceField(form, 'survey_questions', MAX_SURVEY_JSON_LENGTH + 1)).rows,
     anonymous: field(form, 'anonymous', 1) === '1' ? 1 : 0,
     showResults: field(form, 'show_results', 1) === '1' ? 1 : 0,
@@ -600,6 +616,9 @@ export async function updateItem(c: Context<AppEnv>) {
       look: input.look,
       multi: input.multi,
       timeLimit: input.time_limit,
+      autoClose: input.auto_close,
+      ranking: input.ranking,
+      teams: input.teams,
     })
   if (item.type === 'publication')
     savePublicationSettings(iid, {

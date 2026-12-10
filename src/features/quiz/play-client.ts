@@ -3,8 +3,18 @@
 import { io, type Socket } from 'socket.io-client'
 import { confirmNear, toast } from '../../client/core'
 import { $$, fetchJson } from '../../client/dom'
-import { PLAY_SOCKET_PATH, type PlayClientEvents, type PlayOp, type PlayResult, type PlayServerEvents, type PlayState } from './play'
-import { playLinks, type Mate } from './play-link'
+import {
+  PLAY_SOCKET_PATH,
+  type PlayBreakdown,
+  type PlayClientEvents,
+  type PlayOp,
+  type PlayRanking,
+  type PlayResult,
+  type PlayServerEvents,
+  type PlayState,
+} from './play'
+import { playLinks, ring, type Mate } from './play-link'
+import { fillChart, fillTeams, fillTop, points, teamColor, teamName } from './play-render'
 
 // マルチプレイの小テスト（features/quiz/components/quiz.tsx の GameTake）の、ブラウザ側。
 // サーバー（play-server.ts）が持つ進み具合を受け取って、枠（[data-quiz-game]）の data-qg-phase / data-qg-n と、
@@ -17,6 +27,10 @@ const CLOCK_EVERY = 250
 const HURRY = 10
 /** 進み具合が変わった直後に、教師のボタンを押せなくする時間（ミリ秒）。続けて押して、問題を 1 つ飛ばさないようにするため */
 const SETTLE = 700
+/** 残りがこの秒数になったら、1 秒ごとに音を鳴らす */
+const COUNTDOWN = 5
+/** まだ答えていない人の名前を、何人まで並べるか */
+const WAITING = 6
 
 type Play = { root: HTMLElement; destroy: () => void }
 
@@ -37,6 +51,13 @@ function create(root: HTMLElement): Play | null {
   const go = el<HTMLButtonElement>('go')
   const goLabel = el('go-label')
   const explain = el('explain')
+  const scoreChip = el('score')
+  const teamChip = el('team')
+  const waiting = el('waiting')
+  const gainLine = el('explain-gain')
+  const topList = el('explain-top')
+  const teamList = el('explain-teams')
+  const chart = el('explain-chart')
 
   const mates = new Map<number, Mate>()
   let me = 0
@@ -44,6 +65,12 @@ function create(root: HTMLElement): Play | null {
   /** サーバーの時計との差（ミリ秒） */
   let offset = 0
   let result: PlayResult | null = null
+  let ranking: PlayRanking | null = null
+  let breakdown: PlayBreakdown | null = null
+  let team = -1
+  let score = 0
+  /** 残り時間の音を、最後に鳴らした秒 */
+  let rang = -1
   /** つないだ時点で、出ている問題に答えを送ってあったか。進み具合が届いてから、問題に印を付ける */
   let sent = false
   /** 結果のカードを出し終えた問題の番号 */
@@ -56,7 +83,18 @@ function create(root: HTMLElement): Play | null {
 
   playLinks.set(root, {
     mates: () => mates.values(),
-    move: (x, z, yaw, stage, open, hops) => socket.volatile.emit('move', [round(x), round(z), round(yaw), stage, open ? 1 : 0, hops]),
+    move: (at) =>
+      socket.volatile.emit('move', [
+        round(at.x),
+        round(at.z),
+        round(at.yaw),
+        at.stage,
+        at.busy ? 1 : 0,
+        at.hops,
+        round(at.floor),
+        at.found,
+        at.emote,
+      ]),
     away: () => socket.emit('away'),
   })
 
@@ -90,23 +128,85 @@ function create(root: HTMLElement): Play | null {
     clock.hidden = left === null
     root.toggleAttribute('data-qg-hurry', left !== null && left <= HURRY)
     if (left !== null) clock.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+    if (left === null || left === rang) return
+    rang = left
+    if (left > 0 && left <= COUNTDOWN) ring(root, 'tick')
+  }
+
+  /** 自分の得点とチームを、進み具合の帯に出す */
+  function showScore() {
+    if (scoreChip) {
+      scoreChip.hidden = leading || !state?.ranking
+      scoreChip.textContent = points(score)
+    }
+    if (teamChip) {
+      teamChip.hidden = team < 0
+      teamChip.textContent = teamName(team)
+      teamChip.style.setProperty('--qg-team', teamColor(team))
+    }
+  }
+
+  /** まだ答えていない人の名前（進行役だけ） */
+  function showWaiting() {
+    if (!waiting) return
+    const names = state?.phase === 'question' ? [...mates.values()].filter((mate) => !mate.host && !mate.sent).map((mate) => mate.name) : []
+    waiting.hidden = names.length === 0
+    const more = names.length > WAITING ? ` ほか ${names.length - WAITING} 人` : ''
+    waiting.textContent = `まだ: ${names.slice(0, WAITING).join('、')}${more}`
+  }
+
+  /** 結果のカードに、順位とチームの得点を出す */
+  function showRanking() {
+    const now = ranking && state?.phase === 'reveal' && ranking.n === state.n ? ranking : null
+    if (topList) fillTop(topList, now, me)
+    if (teamList) fillTeams(teamList, now, team)
+  }
+
+  function openCard(tone: string, label: string) {
+    if (!explain) return
+    const badge = explain.querySelector('[data-qg-explain-badge]')
+    if (badge) badge.textContent = label
+    explain.dataset.tone = tone
+    explain.hidden = false
+    root.setAttribute('data-qg-explaining', '')
+    explain.querySelector<HTMLElement>('[data-qg-explain-close]')?.focus()
   }
 
   /** 自分の答えの結果を、端末の画面に出す。ゲートは、正解でも不正解でも開ける */
   function reveal(mine: PlayResult) {
     if (shown === mine.n || !explain) return
     shown = mine.n
-    const badge = explain.querySelector('[data-qg-explain-badge]')
     const text = explain.querySelector<HTMLElement>('[data-qg-explain-text]')
     const title = explain.querySelector<HTMLElement>('.qg-explain-title')
     const right = mine.correct === true
-    if (badge) badge.textContent = right ? '正解！' : mine.correct === null ? '先生が採点するよ' : mine.answered ? 'ざんねん…' : '時間切れ'
-    explain.dataset.tone = right ? 'right' : 'miss'
     if (text) text.textContent = mine.explanation
     if (title) title.hidden = !mine.explanation
-    explain.hidden = false
-    root.setAttribute('data-qg-explaining', '')
-    explain.querySelector<HTMLElement>('[data-qg-explain-close]')?.focus()
+    if (gainLine) {
+      gainLine.hidden = !state?.ranking
+      gainLine.textContent = `＋${points(mine.gain)}（合計 ${points(mine.score)}・${mine.rank} 位）`
+    }
+    score = mine.score
+    showScore()
+    showRanking()
+    ring(root, right ? 'right' : 'wrong')
+    openCard(
+      right ? 'right' : 'miss',
+      right ? '正解！' : mine.correct === null ? '先生が採点するよ' : mine.answered ? 'ざんねん…' : '時間切れ',
+    )
+  }
+
+  /** 進行役の端末に、しめきった問題の集計を出す */
+  function summarize(now: PlayBreakdown) {
+    if (shown === now.n || !explain || !chart) return
+    shown = now.n
+    const text = explain.querySelector<HTMLElement>('[data-qg-explain-text]')
+    const title = explain.querySelector<HTMLElement>('.qg-explain-title')
+    if (text) text.textContent = ''
+    if (title) title.hidden = true
+    fillChart(chart, now)
+    showRanking()
+    ring(root, 'timeup')
+    openCard('host', `ゲート ${now.n + 1} の結果`)
   }
 
   function hideResult() {
@@ -136,8 +236,16 @@ function create(root: HTMLElement): Play | null {
       if (i <= opened) stage.setAttribute('data-qg-passed', '')
     })
     sent = false
-    if (moved && next.phase === 'question') hideResult()
+    if (moved && next.phase === 'question') {
+      hideResult()
+      ring(root, 'start')
+    }
     if (next.phase === 'reveal' && result?.n === next.n) reveal(result)
+    if (next.phase === 'reveal' && breakdown?.n === next.n) summarize(breakdown)
+    if (next.phase === 'lobby') score = 0
+    showScore()
+    showWaiting()
+    showRanking()
     if (status) status.textContent = statusText(next)
     const tally = explain?.querySelector<HTMLElement>('[data-qg-explain-tally]')
     if (tally) {
@@ -187,6 +295,9 @@ function create(root: HTMLElement): Play | null {
     mates.delete(me)
     result = hello.result
     sent = hello.sent
+    team = hello.team
+    score = hello.score
+    showScore()
     // つなぎ直したときは、進み具合が前と同じなら届いても印を付け直さないので、ここで付ける
     if (sent && state?.phase === 'question') stages[state.n]?.setAttribute('data-qg-sent', '')
   })
@@ -194,15 +305,30 @@ function create(root: HTMLElement): Play | null {
     const ids = new Set(roster.map((mate) => mate.id))
     for (const id of mates.keys()) if (!ids.has(id)) mates.delete(id)
     for (const mate of roster) {
-      if (mate.id === me) continue
-      mates.set(mate.id, { ...mate, at: mates.get(mate.id)?.at ?? null })
+      if (mate.id === me) team = mate.team
+      else mates.set(mate.id, { ...mate, sent: mates.get(mate.id)?.sent ?? false, at: mates.get(mate.id)?.at ?? null })
     }
+    showScore()
+    showWaiting()
   })
   socket.on('spots', (spots) => {
-    for (const [id, x, z, yaw, stage, open, hops] of spots) {
+    for (const [id, x, z, yaw, stage, open, hops, floor, found, emote] of spots) {
       const mate = mates.get(id)
-      if (mate) mate.at = stage < 0 ? null : { x, z, yaw, stage, busy: open === 1, hops }
+      if (mate) mate.at = stage < 0 ? null : { x, z, yaw, stage, busy: open === 1, hops, floor, found, emote }
     }
+  })
+  socket.on('tally', (now) => {
+    const ids = new Set(now.sent)
+    for (const mate of mates.values()) mate.sent = ids.has(mate.id)
+    showWaiting()
+  })
+  socket.on('ranking', (now) => {
+    ranking = now
+    showRanking()
+  })
+  socket.on('breakdown', (now) => {
+    breakdown = now
+    if (state?.phase === 'reveal' && state.n === now.n) summarize(now)
   })
   socket.on('state', apply)
   socket.on('result', (mine) => {

@@ -110,6 +110,8 @@ import volume from 'heroicons/24/outline/speaker-wave.svg?raw'
 import volumeMuted from 'heroicons/24/outline/speaker-x-mark.svg?raw'
 import minimize from 'heroicons/24/outline/arrows-pointing-in.svg?raw'
 import pip from 'heroicons/24/outline/window.svg?raw'
+import trophy from 'heroicons/24/outline/trophy.svg?raw'
+import faceSmile from 'heroicons/24/outline/face-smile.svg?raw'
 
 // 外部アイコンフォントを読み込まず、使う分だけをビルド時に文字列として埋め込む
 const svgs = {
@@ -199,6 +201,8 @@ const svgs = {
   strikethrough,
   textWrap,
   presentation,
+  trophy,
+  faceSmile,
   userGroup,
   swatch,
   paintBrush,
