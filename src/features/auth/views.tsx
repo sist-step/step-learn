@@ -36,7 +36,7 @@ export const LoginPage = ({
   /** 配布するデスクトップアプリが、このサーバーに置いてあるか */
   lockdownProgram: boolean
 }) => (
-  <AuthShell>
+  <AuthShell mascot>
     <div class="auth-card">
       <h1>おかえりなさい</h1>
       <FormError message={errors.form} />

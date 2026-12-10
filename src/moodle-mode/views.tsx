@@ -56,7 +56,7 @@ export const LoginPage = ({
   error?: string
   lockdownProgram: boolean
 }) => (
-  <AuthShell>
+  <AuthShell mascot>
     <div class="auth-card">
       <h1>おかえりなさい</h1>
       <div class="stack">
