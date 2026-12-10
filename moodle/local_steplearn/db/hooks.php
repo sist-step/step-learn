@@ -24,6 +24,11 @@
 defined('MOODLE_INTERNAL') || die();
 
 $callbacks = [
+    // before_standard_top_of_body_html_generation で移さないのは、ヘッダーを送ったあとでは redirect() が移動の画面を挟むため
+    [
+        'hook' => \core\hook\output\before_http_headers::class,
+        'callback' => [\local_steplearn\hook_callbacks::class, 'before_http_headers'],
+    ],
     [
         'hook' => \core\hook\output\before_standard_top_of_body_html_generation::class,
         'callback' => [\local_steplearn\hook_callbacks::class, 'before_standard_top_of_body_html_generation'],

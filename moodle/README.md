@@ -75,6 +75,7 @@ MOODLE_MIGRATE_URL=https://moodle.example.ac.jp MOODLE_MIGRATE_TOKEN=<トーク�
 | コースの情報 | `local_steplearn_get_my_courses` / `local_steplearn_get_course`。ロール・編集できるか・進捗・教師の名前・参加者数・コース画像をまとめて返す。`local_steplearn_get_other_courses` は、管理者（`moodle/course:view` を持つ人）に参加していないコースを同じ形で返す（コース一覧の「登録外も表示」）。`get_course` は、タイル（format_tiles）と折りたたみ型トピック（format_topcoll）のコースではその表示の設定も返す |
 | セクションの開閉 | `local_steplearn_set_sections_collapsed`。STEP Learn で開閉したセクションを、Moodle のコース画面と同じユーザー設定（`coursesectionspreferences_<コース ID>`）に記録する |
 | 新しい STEP Learn の案内 | 設定の「新しい STEP Learn を案内する」をオンにすると、ログイン画面（ログインフォームの中）とダッシュボード（通知）に「新しい STEP Learn を使う」ボタンを出す。ボタンは STEP Learn の `GET /auth/moodle/start` に移り、そのままログインの受け渡しを始める（Moodle にログイン済みなら画面を挟まずに入れる）。STEP Learn の「旧STEP Learnでログイン」から来てログイン画面にいる人には出さない |
+| STEP Learn への移動 | 設定の「Moodle を開いた人を STEP Learn に移す」をオンにすると、ログイン画面・サイトホーム・ダッシュボード・マイコース・コースの画面（`course/view.php` と `course/section.php`）を開いた人を、STEP Learn の同じ画面に移す。Moodle にログインしていなければ STEP Learn のログイン画面（`/login?next=…`）に、ログイン済みなら `GET /auth/moodle/start?next=…` に移す（STEP Learn にもログイン済みならそのまま `next` に移る）。STEP Learn の「旧STEP Learnに移動」「旧STEP Learnで開く」は `classic.php` を通り、そのセッション（ログアウトするまで）は移さない。活動などの画面、そこに向かう途中のログイン（ログイン画面の `wantsurl` が入口でないとき。STEP Learn の「旧STEP Learnでログイン」も含む）、POST、代理ログイン、`webservice/rest:use` のない人は移さない |
 | 教材の編集 | `local_steplearn_save_url` / `local_steplearn_save_resource`（URL・ファイルの活動の作成と更新）、`local_steplearn_create_section` / `local_steplearn_update_section`。Moodle 5.1 のコアには URL・ファイルの活動を作る Web サービスがないため |
 | アクセス制限 | `local_steplearn_get_restrictions` が、編集できる人にセクションと活動の制限（教師向けのすべての条件の説明と、STEP Learn で編集できる形か）を返す（Moodle は条件を満たせる教師には制限の説明を返さないため）。`local_steplearn_set_restriction` は、日付（開始・終了）と活動の完了をすべて満たす形の制限で置き換える。それ以外の条件（グループ・評点・「いずれか」など）を含む制限は書き換えを断り、Moodle の画面で編集してもらう |
 | 取り込み | `local_steplearn_get_participants` がコースでロールを割り当てた人（ロールの元の種類・受講の状態付き）を、`local_steplearn_get_publications` が学生フォルダ（mod_publication）の設定と学生のファイルを返す。`npm run moodle:migrate` が使う。学生の個人情報をまとめて読むので、ユーザーを含めたバックアップを作れる人（`moodle/backup:backupcourse` と `moodle/backup:userinfo`）にだけ返す。mod_publication がない Moodle では、学生フォルダは空の一覧になる。フォルダーの設定は、外部サービスに入れたコアの `mod_folder_get_folders_by_courses` で読む |
@@ -111,6 +112,7 @@ STEP Learn の「ファイル自動配布」のアイテムを、Moodle のコ�
    - STEP Learn の URL：`APP_ORIGIN` と同じ（例 `https://lms.example.com`）
    - 通知の鍵：STEP Learn の `MOODLE_BACKCHANNEL_SECRET` と同じ値（32 文字以上）。設定しないと、STEP Learn からログアウトするたびに Moodle の確認画面が出て、Moodle の画面で変えた内容が STEP Learn に出るまで最大 40 秒ほどかかる
    - トークンの IP 制限：STEP Learn のサーバーの IP アドレス（任意。設定すると、漏れたトークンを他の場所から使えなくなる）
+   - Moodle を開いた人を STEP Learn に移す：Moodle の画面をやめて STEP Learn に移すときにオンにする（既定はオフ）。このプラグインと STEP Learn の両方を `classic.php` に対応した版に更新してからオンにする（古い STEP Learn の「旧STEP Learnに移動」は Moodle のトップを開くので、STEP Learn に戻されてしまう）。STEP Learn が止まっているときは `<Moodle の URL>/local/steplearn/classic.php` を開けば、そのセッションは Moodle の画面を使える
    - 新しい STEP Learn を案内する：移行を案内し始めるときにオンにする（既定はオフ）。文言はサイト管理 > 言語 > 言語のカスタマイズ で `local_steplearn` の `bannermessage`・`bannerbutton` を変える
 4. コードの交換に使う専用のアカウントを作る
    - ユーザー（例 `steplearn_service`）を作り、システムのコンテキストのロール（例「STEP Learn 交換」）を作って `local/steplearn:exchangecode` と `webservice/rest:use` を許可し、割り当てる

@@ -48,4 +48,6 @@ $string['privacy:metadata:steplearn:userid'] = 'The user id.';
 $string['privacy:metadata:steplearn:username'] = 'The username.';
 $string['privacy:metadata:steplearn:fullname'] = 'The full name.';
 $string['privacy:metadata:steplearn:email'] = 'The email address.';
+$string['redirect'] = 'Send Moodle visitors to STEP Learn';
+$string['redirect_desc'] = 'When users open the login page, site home, dashboard, My courses or a course page, take them to the same page in STEP Learn. Users who choose "Go to the old STEP Learn" in STEP Learn see Moodle until they log out. Activity pages and logins on the way to them are not redirected. If STEP Learn is down, Moodle can still be reached at /local/steplearn/classic.php.';
 $string['steplearn:exchangecode'] = 'Exchange login codes for STEP Learn tokens';

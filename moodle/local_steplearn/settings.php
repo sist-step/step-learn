@@ -55,6 +55,12 @@ if ($hassiteconfig) {
         PARAM_TEXT
     ));
     $settings->add(new admin_setting_configcheckbox(
+        'local_steplearn/redirect',
+        get_string('redirect', 'local_steplearn'),
+        get_string('redirect_desc', 'local_steplearn'),
+        0
+    ));
+    $settings->add(new admin_setting_configcheckbox(
         'local_steplearn/banner',
         get_string('banner', 'local_steplearn'),
         get_string('banner_desc', 'local_steplearn'),
