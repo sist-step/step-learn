@@ -14,6 +14,9 @@ export function getQuizSettings(itemId: number): QuizSettings {
       look: quizItems.look,
       multi: quizItems.multi,
       timeLimit: quizItems.timeLimit,
+      autoClose: quizItems.autoClose,
+      ranking: quizItems.ranking,
+      teams: quizItems.teams,
     })
     .from(quizItems)
     .where(eq(quizItems.itemId, itemId))

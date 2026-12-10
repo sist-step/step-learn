@@ -100,6 +100,9 @@ export type ItemInput = {
   look: QuizLook
   multi: number
   timeLimit: number
+  autoClose: number
+  ranking: number
+  teams: number
   /** アンケートの問いと、匿名・集計を見せる・回答を直せる（0 / 1） */
   surveyQuestions: SurveyFormRow[]
   anonymous: number
@@ -226,6 +229,9 @@ export const ItemEditPage = ({
     look: quiz?.look ?? 'plain',
     multi: quiz?.multi ?? 0,
     timeLimit: quiz?.timeLimit ?? DEFAULT_TIME_LIMIT,
+    autoClose: quiz?.autoClose ?? 0,
+    ranking: quiz?.ranking ?? 1,
+    teams: quiz?.teams ?? 0,
     surveyQuestions: surveyFormRows(survey?.questions ?? []),
     anonymous: survey?.anonymous ?? 0,
     showResults: survey?.showResults ?? 0,
@@ -350,7 +356,16 @@ export const ItemEditPage = ({
             )}
             {code && <CodePeriodCard opensAt={v.opensAt} closesAt={v.closesAt} errors={errors} />}
             {quiz && <QuizGradingCard passPercent={v.passPercent} showAnswers={v.showAnswers} errors={errors} />}
-            {quiz && <QuizLookCard look={v.look} multi={v.multi} timeLimit={v.timeLimit} />}
+            {quiz && (
+              <QuizLookCard
+                look={v.look}
+                multi={v.multi}
+                timeLimit={v.timeLimit}
+                autoClose={v.autoClose}
+                ranking={v.ranking}
+                teams={v.teams}
+              />
+            )}
             {survey && (
               <SurveySettingsCard
                 settings={{ anonymous: v.anonymous, showResults: v.showResults, allowEdit: v.allowEdit }}

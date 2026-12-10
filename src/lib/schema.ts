@@ -546,9 +546,30 @@ export const quizItems = sqliteTable(
     multi: integer('multi').notNull().default(0),
     /** マルチプレイの、1 問の制限時間（秒） */
     timeLimit: integer('time_limit').notNull().default(DEFAULT_TIME_LIMIT),
+    /** マルチプレイで、全員が答えたら時間の前にしめきる */
+    autoClose: integer('auto_close').notNull().default(0),
+    /** マルチプレイで、得点と順位を出す */
+    ranking: integer('ranking').notNull().default(1),
+    /** マルチプレイのチームの数。0 は、分けない */
+    teams: integer('teams').notNull().default(0),
   },
   (t) => [check('quiz_items_look', sql`${t.look} IN ('plain', 'game')`)],
 )
+
+/**
+ * マルチプレイの進み具合の写し（features/quiz/play-server.ts の PlaySnapshot）。サーバーを再起動しても、授業の途中から続けられるように残す。
+ * 列に分けないのは、まとめて読んでまとめて書き換えるだけで、中身で検索しないため
+ */
+export const quizPlays = sqliteTable('quiz_plays', {
+  itemId: integer('item_id')
+    .primaryKey()
+    .references(() => items.id, { onDelete: 'cascade' }),
+  state: text('state', { mode: 'json' }).$type<unknown>().notNull(),
+  updatedAt: integer('updated_at')
+    .notNull()
+    .default(now)
+    .$onUpdate(() => now),
+})
 
 /** 小テストの受験。受け直しても前の受験は残す */
 export const quizAttempts = sqliteTable(

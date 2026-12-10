@@ -23,11 +23,14 @@ const SETTINGS = z.object({
   mediaVolume: z.number().min(0).max(1).catch(1),
   mediaMuted: z.boolean().catch(false),
   mediaRate: z.number().min(0.25).max(4).catch(1),
+  // 既定を小さい音にするのは、教室で何十台も同時に鳴るため
+  quizSound: z.enum(['off', 'low', 'high']).catch('low'),
 })
 
 type Settings = z.infer<typeof SETTINGS>
 type SettingKey = keyof Settings
 export type Theme = Settings['theme']
+export type QuizSound = Settings['quizSound']
 
 const toSettings = (value: unknown): Settings => SETTINGS.safeParse(value).data ?? SETTINGS.parse({})
 

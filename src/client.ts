@@ -1371,6 +1371,18 @@ function initQuizPlays() {
     .catch(() => toast('みんなのステーションにつなげませんでした。読み込み直してください。', 'error'))
 }
 
+// --- マルチプレイの小テストの投影用の画面（features/quiz/views.tsx の BoardPage）
+let quizBoard: Promise<typeof import('./features/quiz/board-client')> | null = null
+function initQuizBoards() {
+  void quizBoard?.then(({ releaseDetachedQuizBoards }) => releaseDetachedQuizBoards())
+  const boards = $$<HTMLElement>('[data-quiz-board]')
+  if (!boards.length) return
+  quizBoard ??= import('./features/quiz/board-client')
+  quizBoard
+    .then(({ mountQuizBoard }) => boards.forEach(mountQuizBoard))
+    .catch(() => toast('進み具合を受け取れませんでした。読み込み直してください。', 'error'))
+}
+
 // --- PDF ビューアー（components/pdf.tsx の PdfStage）
 // ここに直接 import しないのは、pdf.js が大きく、PDF のない画面でも毎回読み込むことになるため
 let pdfViewer: Promise<typeof import('./pdf-viewer')> | null = null
@@ -2357,6 +2369,7 @@ function initContent() {
   initPresentations()
   initQuizWorlds()
   initQuizPlays()
+  initQuizBoards()
   initCollabs()
   initMascots()
   initWalkers()

@@ -2,7 +2,7 @@ import type { Server as HttpServer } from 'node:http'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { intParam } from '../lib/http'
-import type { PlayRoom } from '../features/quiz/play'
+import { playOptionsOf, type PlayRoom } from '../features/quiz/play'
 import { attachPlaySocket } from '../features/quiz/play-server'
 import { QUIZ_KIND, isMultiQuiz, isQuizPassed, quizSettingsOf } from '../features/quiz/quiz'
 import type { QuizStore } from '../features/quiz/quiz-store'
@@ -117,8 +117,9 @@ async function authorize(cookie: string | undefined, { courseId, itemId }: PlayR
     throw e
   }
   const item = quizItemOf(loaded, itemId)
-  if (!item?.extra || !isMultiQuiz(quizSettingsOf(item.extra.data))) return null
-  return { id: found.user.id, name: found.user.name, host: loaded.access.canManage }
+  const settings = item?.extra ? quizSettingsOf(item.extra.data) : null
+  if (!settings || !isMultiQuiz(settings)) return null
+  return { id: found.user.id, name: found.user.name, host: loaded.access.canManage, options: playOptionsOf(settings) }
 }
 
 export const attach = (httpServer: HttpServer) => attachPlaySocket(httpServer, { authorize })

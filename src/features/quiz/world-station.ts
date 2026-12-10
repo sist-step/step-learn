@@ -31,7 +31,28 @@ import {
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { BULK, DOORWAY, HALF, HALL, worldOf, yawOf, type Place, type Room, type Stage, type Tube, type Wall } from './world-layout'
+import {
+  BULK,
+  DOORWAY,
+  DOOR_HEIGHT,
+  EAVE,
+  HALF,
+  HALL,
+  HEIGHT,
+  LOFT,
+  ROOF,
+  loftSide,
+  perchesOf,
+  slabsOf,
+  worldOf,
+  yawOf,
+  type Place,
+  type Room,
+  type Stage,
+  type Tube,
+  type TubeLook,
+  type Wall,
+} from './world-layout'
 import {
   brushed,
   crate,
@@ -57,18 +78,13 @@ type Triple = [number, number, number]
 type Point = [number, number]
 type Paper = CanvasRenderingContext2D
 
-/** 通路の天井の高さ・壁が斜めに折れる高さ・平らな天井の幅の半分 */
-const HEIGHT = 3.4
-const EAVE = 2.5
-const ROOF = 2
 const DOOR_WIDTH = 1.42
-const DOOR_HEIGHT = 2.84
 const DOOR_SLIDE = 1.3
 
 const SIDES = [-1, 1] as const
 
-/** 歩いて通り抜けられないもの（円で近似する） */
-export type Solid = { x: number; z: number; r: number }
+/** 歩いて通り抜けられないもの（円で近似する）。top があれば、その高さの上に乗れる（木箱と筒） */
+export type Solid = { x: number; z: number; r: number; top?: number }
 
 // ---------------------------------------------------------------- 材質
 
@@ -519,10 +535,10 @@ function lampPanel(batch: Batch, kit: Kit, x: number, y: number, z: number) {
   batch.add(kit.lamp, moved(new PlaneGeometry(1.5, 0.44), [x, y - 0.074, z], [Math.PI / 2, 0, 0]), 0)
 }
 
-/** 木箱。床に置いたものだけ、ぶつかるものに数える */
+/** 木箱。上に乗れる。積んだ木箱（at の高さが 1 以上）は、下の木箱からはみ出さないように、小さめの円にする */
 function crateInto(batch: Batch, kit: Kit, out: Extras, size: Triple, at: Triple, turn: number, tone: number) {
   batch.add(kit.crates[tone], moved(new RoundedBoxGeometry(...size, 2, 0.022), at, [0, turn, 0]), 0)
-  if (at[1] < 1) out.solids.push({ x: at[0], z: at[2], r: 0.62 })
+  out.solids.push({ x: at[0], z: at[2], r: at[1] < 1 ? 0.62 : 0.45, top: at[1] + size[1] / 2 })
 }
 
 function canisterInto(batch: Batch, kit: Kit, out: Extras, x: number, z: number) {
@@ -530,7 +546,7 @@ function canisterInto(batch: Batch, kit: Kit, out: Extras, x: number, z: number)
   batch.add(kit.steel, moved(new CylinderGeometry(0.285, 0.285, 0.05, 22), [x, 0.04, z]), 0.6)
   batch.add(kit.steel, moved(new CylinderGeometry(0.285, 0.285, 0.05, 22), [x, 0.97, z]), 0.6)
   batch.add(kit.hazard, moved(new CylinderGeometry(0.276, 0.276, 0.16, 22, 1, true), [x, 0.66, z]), 0.4)
-  out.solids.push({ x, z, r: 0.42 })
+  out.solids.push({ x, z, r: 0.42, top: 1 })
 }
 
 /** 貨物のひとかたまり（木箱を 1〜3 個と、ときどき筒）。x・z のまわり 1.2 m ほどに収まる */
@@ -548,6 +564,24 @@ function cargoInto(batch: Batch, kit: Kit, out: Extras, rand: () => number, x: n
 
 /** 左の壁の窓（window の通路）。z の範囲と、高さの範囲 */
 const WINDOW = { z0: -6.95, z1: -10.45, y0: 1.32, y1: 2.38, deep: 0.34 }
+/** 窓の縦の桟の間隔（m） */
+const MULLION = 1.17
+
+/** 通路の窓。side の壁の、z が a〜b の範囲 */
+type Pane = { side: number; a: number; b: number }
+
+function panesOf(look: TubeLook, side: number, length: number): Pane[] {
+  switch (look) {
+    case 'window':
+      return [{ side, a: WINDOW.z0, b: WINDOW.z1 }]
+    case 'gallery':
+      // 両側の壁を、端から端まで窓にする
+      return SIDES.map((s) => ({ side: s, a: -1.5, b: -length + 1.5 }))
+    case 'plain':
+    case 'store':
+      return []
+  }
+}
 
 /** 骨組みと照明の位置（入口からの z）。骨組みは 4.2 m おきに立て、照明はそのあいだに付ける */
 function tubeMarks(length: number) {
@@ -565,6 +599,7 @@ function tubeInto(batch: Batch, kit: Kit, out: Extras, { length, ends, look, sid
   const mid = (z0 + z1) / 2
   const run = z0 - z1
   const marks = tubeMarks(length)
+  const panes = panesOf(look, side, length)
   /** 通気口のある側。窓の向かいの壁にする */
   const far = -side
 
@@ -583,11 +618,12 @@ function tubeInto(batch: Batch, kit: Kit, out: Extras, { length, ends, look, sid
     batch.add(kit.steel, box(0.07, 0.085, run, [s * (HALF - 0.15), 1.19, mid]), 0.6)
     const wall = (a: number, b: number, y0: number, y1: number) =>
       batch.add(kit.wall, face([s * HALF, y0, a], [s * HALF, y0, b], [s * HALF, y1, b], [s * HALF, y1, a], [-s, 0, 0]), 2.7, [0, -1.15])
-    if (look === 'window' && s === side) {
-      wall(z0, WINDOW.z0, 1.15, EAVE)
-      wall(WINDOW.z1, z1, 1.15, EAVE)
-      wall(WINDOW.z0, WINDOW.z1, 1.15, WINDOW.y0)
-      wall(WINDOW.z0, WINDOW.z1, WINDOW.y1, EAVE)
+    const pane = panes.find((p) => p.side === s)
+    if (pane) {
+      wall(z0, pane.a, 1.15, EAVE)
+      wall(pane.b, z1, 1.15, EAVE)
+      wall(pane.a, pane.b, 1.15, WINDOW.y0)
+      wall(pane.a, pane.b, WINDOW.y1, EAVE)
     } else wall(z0, z1, 1.15, EAVE)
     batch.add(
       kit.ceiling,
@@ -632,43 +668,57 @@ function tubeInto(batch: Batch, kit: Kit, out: Extras, { length, ends, look, sid
     batch.add(kit.rubber, tube(r, run, [x, 3.212 + r, mid], 'z', 8), 0)
   for (const z of marks.ribs) for (const x of [1.41, 1.79]) batch.add(kit.steel, box(0.018, 0.2, 0.018, [x, 3.3, z]), 0.6)
 
-  // 壁の設備: 配電箱と、長い通路には通気口
-  batch.add(kit.pipeWhite, moved(new RoundedBoxGeometry(0.14, 0.62, 0.46, 2, 0.015), [-far * 2.73, 1.8, marks.lamps[0]]), 0.8)
-  batch.add(kit.steel, tube(0.022, 0.42, [-far * 2.75, 2.3, marks.lamps[0]], 'y', 8), 0)
-  batch.add(kit.green, box(0.012, 0.028, 0.028, [-far * 2.656, 1.99, marks.lamps[0] + 0.12]), 0)
-  batch.add(kit.amber, box(0.012, 0.028, 0.028, [-far * 2.656, 1.99, marks.lamps[0] + 0.04]), 0)
-  if (marks.lamps.length > 1) {
+  // 壁の設備: 配電箱と、長い通路には通気口。両側が窓の通路には、付ける壁がない
+  const walled = panes.length < 2
+  if (walled) {
+    batch.add(kit.pipeWhite, moved(new RoundedBoxGeometry(0.14, 0.62, 0.46, 2, 0.015), [-far * 2.73, 1.8, marks.lamps[0]]), 0.8)
+    batch.add(kit.steel, tube(0.022, 0.42, [-far * 2.75, 2.3, marks.lamps[0]], 'y', 8), 0)
+    batch.add(kit.green, box(0.012, 0.028, 0.028, [-far * 2.656, 1.99, marks.lamps[0] + 0.12]), 0)
+    batch.add(kit.amber, box(0.012, 0.028, 0.028, [-far * 2.656, 1.99, marks.lamps[0] + 0.04]), 0)
+  }
+  if (walled && marks.lamps.length > 1) {
     batch.add(kit.frame, box(0.03, 0.74, 1.34, [far * 2.785, 1.85, marks.lamps[1]]), 0.8)
     batch.add(kit.grate, box(0.05, 0.6, 1.2, [far * 2.775, 1.85, marks.lamps[1]]), 0.4)
   }
-  if (marks.lamps.length > 2) {
+  if (walled && marks.lamps.length > 2) {
     // 壁にじかに書かないのは、壁の板の通気口と文字が重なって読めなくなるため。名前の板を 1 枚はさむ
     batch.add(kit.pipeWhite, box(0.024, 0.82, 2.7, [far * (HALF - 0.012), 1.86, marks.lamps[2]]), 0.7)
     batch.add(kit.stencil, label([far * (HALF - 0.026), 1.86, marks.lamps[2]], [-far, 0, 0], [0, 1, 0], 2.4, 0.6), 0)
   }
   if (toGate) batch.add(kit.arrow, label([0, 0.012, -3.3], [0, 1, 0], [0, 0, -1], 1.5, 0.75), 0)
 
+  for (const { side, a, b } of panes) {
+    const { y0, y1, deep } = WINDOW
+    const inner = side * HALF
+    const outer = side * (HALF + deep)
+    // 窓のまわりの奥行き（壁の厚み）と、内側の枠
+    batch.add(kit.steel, face([inner, y0, a], [inner, y0, b], [outer, y0, b], [outer, y0, a], [0, 1, 0]), 0.6)
+    batch.add(kit.steel, face([inner, y1, a], [inner, y1, b], [outer, y1, b], [outer, y1, a], [0, -1, 0]), 0.6)
+    batch.add(kit.steel, face([inner, y0, a], [outer, y0, a], [outer, y1, a], [inner, y1, a], [0, 0, -1]), 0.6)
+    batch.add(kit.steel, face([inner, y0, b], [outer, y0, b], [outer, y1, b], [inner, y1, b], [0, 0, 1]), 0.6)
+    const middle = (a + b) / 2
+    const high = (y0 + y1) / 2
+    for (const y of [y0 - 0.04, y1 + 0.04]) batch.add(kit.frame, box(0.07, 0.08, a - b + 0.16, [side * (HALF - 0.03), y, middle]), 0.8)
+    for (const z of [a + 0.04, b - 0.04]) batch.add(kit.frame, box(0.07, y1 - y0 + 0.16, 0.08, [side * (HALF - 0.03), high, z]), 0.8)
+    const bars = Math.round((a - b) / MULLION)
+    for (let k = 1; k < bars; k++)
+      batch.add(kit.frame, box(deep, y1 - y0, 0.07, [side * (HALF + deep / 2), high, a - ((a - b) / bars) * k]), 0.8)
+    const pane = outer - side * 0.05
+    batch.add(kit.glass, face([pane, y0, a], [pane, y0, b], [pane, y1, b], [pane, y1, a], [-side, 0, 0]), 0)
+  }
+
   switch (look) {
     case 'plain':
+    case 'window':
       break
-    case 'window': {
-      const { z0: a, z1: b, y0, y1, deep } = WINDOW
-      const inner = side * HALF
-      const outer = side * (HALF + deep)
-      // 窓のまわりの奥行き（壁の厚み）と、内側の枠
-      batch.add(kit.steel, face([inner, y0, a], [inner, y0, b], [outer, y0, b], [outer, y0, a], [0, 1, 0]), 0.6)
-      batch.add(kit.steel, face([inner, y1, a], [inner, y1, b], [outer, y1, b], [outer, y1, a], [0, -1, 0]), 0.6)
-      batch.add(kit.steel, face([inner, y0, a], [outer, y0, a], [outer, y1, a], [inner, y1, a], [0, 0, -1]), 0.6)
-      batch.add(kit.steel, face([inner, y0, b], [outer, y0, b], [outer, y1, b], [inner, y1, b], [0, 0, 1]), 0.6)
-      const middle = (a + b) / 2
-      const high = (y0 + y1) / 2
-      for (const y of [y0 - 0.04, y1 + 0.04]) batch.add(kit.frame, box(0.07, 0.08, a - b + 0.16, [side * (HALF - 0.03), y, middle]), 0.8)
-      for (const z of [a + 0.04, b - 0.04]) batch.add(kit.frame, box(0.07, y1 - y0 + 0.16, 0.08, [side * (HALF - 0.03), high, z]), 0.8)
-      for (const z of [a - 1.17, a - 2.33]) batch.add(kit.frame, box(deep, y1 - y0, 0.07, [side * (HALF + deep / 2), high, z]), 0.8)
-      const pane = outer - side * 0.05
-      batch.add(kit.glass, face([pane, y0, a], [pane, y0, b], [pane, y1, b], [pane, y1, a], [-side, 0, 0]), 0)
+    case 'gallery':
+      // 窓の下に、腰かけて外を見られる長いす
+      for (const s of SIDES)
+        for (const z of [-length / 2 - 2.4, -length / 2 + 2.4]) {
+          batch.add(kit.frame, moved(new RoundedBoxGeometry(0.5, 0.1, 1.9, 2, 0.03), [s * 2.36, 0.46, z]), 0.8)
+          for (const k of SIDES) batch.add(kit.steel, box(0.42, 0.41, 0.08, [s * 2.36, 0.205, z + k * 0.8]), 0.6)
+        }
       break
-    }
     case 'store': {
       const crates: [size: Triple, at: Triple, turn: number, tone: number][] = [
         [[1, 0.8, 0.8], [-2.08, 0.4, -7.3], 0.04, 0],
@@ -806,6 +856,10 @@ function roomInto(batch: Batch, kit: Kit, out: Extras, room: Room) {
   const cargo = (spots: Point[], chance: number) => {
     for (const [x, z] of spots) if (free(x, z) && rand() < chance) cargoInto(batch, kit, out, rand, x, z)
   }
+  // 集めるものをのせる木箱。貨物とちがって、いつも置く（置く場所は、間取りが決める）
+  for (const perch of perchesOf(room))
+    if (perch.crate)
+      crateInto(batch, kit, out, [1, perch.top, 0.8], [perch.x, perch.top / 2, perch.z], (rand() - 0.5) * 0.5, Math.floor(rand() * 3))
   const exit = ways.find((o) => o.wall !== 'south')
 
   switch (theme) {
@@ -929,6 +983,44 @@ function roomInto(batch: Batch, kit: Kit, out: Extras, room: Room) {
       }
       break
     }
+    case 'loft': {
+      const side = loftSide(room)
+      for (const slab of slabsOf(room)) {
+        const sw = slab.x1 - slab.x0
+        const sd = slab.z0 - slab.z1
+        const cx = (slab.x0 + slab.x1) / 2
+        const cz = (slab.z0 + slab.z1) / 2
+        const step = slab.top < LOFT.top
+        batch.add(step ? kit.frame : kit.hull, box(sw, slab.top, sd, [cx, slab.top / 2, cz]), step ? 0.9 : 1.5)
+        const y = slab.top + 0.004
+        batch.add(
+          kit.floor,
+          face([slab.x0, y, slab.z0], [slab.x1, y, slab.z0], [slab.x1, y, slab.z1], [slab.x0, y, slab.z1], [0, 1, 0]),
+          0.8,
+        )
+        // 段の先と、2 階の床のふちに、黄色と黒の帯を付ける（落ちる所がわかるように）
+        if (step) batch.add(kit.hazard, box(sw, 0.012, 0.06, [cx, y + 0.006, slab.z0 - 0.03]), 0.5)
+        else {
+          batch.add(kit.hazard, box(0.12, 0.012, sd, [cx - side * (sw / 2 - 0.06), y + 0.006, cz]), 0.5)
+          for (const z of [slab.z0 - 0.06, slab.z1 + 0.06]) batch.add(kit.hazard, box(sw, 0.012, 0.12, [cx, y + 0.006, z]), 0.5)
+          batch.add(kit.cool, box(0.03, 0.05, sd - 0.4, [cx - side * (sw / 2 + 0.016), slab.top - 0.2, cz]), 0)
+        }
+      }
+      batch.add(kit.strip, box(0.05, 0.05, d - 3, [side * (hw - 0.2), LOFT.top + 2.3, -d / 2]), 0)
+      cargo(
+        [
+          [-side * 5.4, -2],
+          [-side * 5.5, -9],
+          [-side * 1.6, -6.4],
+        ],
+        0.7,
+      )
+      for (const z of [-4, -12]) {
+        for (const x of [-3.5, 3.5]) lampPanel(batch, kit, x, h, z)
+        out.lamps.push({ x: 0, y: h - 0.7, z, power: 34, reach: 22 })
+      }
+      break
+    }
     case 'store': {
       cargo(
         [
@@ -1006,7 +1098,7 @@ export function createSectors(kit: Kit) {
       const put = (at: Place, build: (out: Extras) => void) => {
         const out: Extras = { solids: [], lamps: [] }
         batch.within([at.x, 0, at.z], yawOf(at.q), () => build(out))
-        solids.push(...out.solids.map((solid) => ({ ...worldOf(at, solid.x, solid.z), r: solid.r })))
+        solids.push(...out.solids.map((solid) => ({ ...solid, ...worldOf(at, solid.x, solid.z) })))
         lamps.push(...out.lamps.map((lamp) => ({ ...lamp, ...worldOf(at, lamp.x, lamp.z) })))
       }
       for (const piece of pieces) {

@@ -14,6 +14,16 @@ export const HALL = { half: 7, depth: 17, height: 7.6, core: -10.2, desk: -5 }
 export const BODY = 0.34
 /** ジャンプの踏み切りの速さ（m/s）と、落ちる速さの増え方（m/s²）。自分の動き（world-game.ts）と、ほかの人の姿（world-crew.ts）で同じにする */
 export const HOP = { speed: 5, gravity: 16 }
+/** 通路の天井の高さ・壁が斜めに折れる高さ・平らな天井の幅の半分 */
+export const HEIGHT = 3.4
+export const EAVE = 2.5
+export const ROOF = 2
+/** 扉の開口の高さ */
+export const DOOR_HEIGHT = 2.84
+/** 歩いたまま上がれる段の高さ。ジャンプで乗るときも、足がここまで届いていれば上に立てる */
+export const STEP_UP = 0.2
+/** 集めるもの（クリスタル）が浮いている高さ（足もとから） */
+export const FLOAT = 0.9
 const WALL = 0.14
 
 /** 向き。0 は北（−z）で、1 つ増えるごとに左へ 90° 回る（1 は西、3 は東）。2（南）へは進まない */
@@ -58,7 +68,7 @@ export const inside = (r: Rect, x: number, z: number) => x >= r.x0 && x <= r.x1 
 
 /** 通路の端。bulk は隔壁（ゲートの壁）に付き、arch は部屋の壁の穴につながる */
 export type TubeEnd = 'bulk' | 'arch'
-export const TUBE_LOOKS = ['plain', 'window', 'store'] as const
+export const TUBE_LOOKS = ['plain', 'window', 'gallery', 'store'] as const
 export type TubeLook = (typeof TUBE_LOOKS)[number]
 
 /** まっすぐな通路。長さは、骨組みの間隔（4.2 m）に合わせた TUBE のどれか */
@@ -80,7 +90,7 @@ export type Wall = 'south' | 'north' | 'west' | 'east'
  * arch は通路につながる穴、gate はゲートの隔壁がはまる穴、sealed は開かない扉（飾り）
  */
 export type Opening = { wall: Wall; at: number; type: 'arch' | 'gate' | 'sealed' }
-export const ROOM_THEMES = ['dock', 'junction', 'bay', 'reactor', 'store'] as const
+export const ROOM_THEMES = ['dock', 'junction', 'bay', 'reactor', 'loft', 'store'] as const
 export type RoomTheme = (typeof ROOM_THEMES)[number]
 
 /** 四角い部屋。南の壁の真ん中を原点にして、奥（−z）へ d だけ広がる */
@@ -106,6 +116,11 @@ export type GatePlan = { at: Place; terminals: Terminal[] }
 /** 寄り道の部屋への道。from は、区画の道すじ（path）の何番目から分かれるか */
 type Spur = { from: number; to: Spot }
 
+/** 上に乗れる台（2 階の床と階段の段）。top は上の面の高さ */
+type Deck = { rect: Rect; top: number }
+/** 集めるもの（クリスタル）の場所 */
+type Gem = { x: number; y: number; z: number }
+
 export type Stage = {
   pieces: Piece[]
   gate: GatePlan
@@ -116,6 +131,8 @@ export type Stage = {
   /** 区画の入口からゲートの前までの道すじ。端末まで自動で歩くときにたどる */
   path: Spot[]
   spurs: Spur[]
+  decks: Deck[]
+  gems: Gem[]
 }
 
 export type Layout = {
@@ -155,6 +172,88 @@ function floorOf(piece: Piece): Rect {
   }
 }
 
+// ---------------------------------------------------------------- 台と、集めるもの
+
+/**
+ * 2 階のある部屋（loft）の 2 階。横の壁に沿った幅 width の帯で、手前から、階段（steps 段）・2 階の床・すき間（gap）・奥の床と並ぶ。
+ * すき間を作るのは、奥の床へは跳ばないと渡れないようにするため
+ */
+export const LOFT = { top: 2.52, width: 2.6, start: -1.6, steps: 14, run: 0.3, near: 3.6, gap: 1.6, far: 3.6 }
+
+/** 2 階のある側（−1 は西）。部屋の種から決める */
+export const loftSide = (room: Room): -1 | 1 => (room.seed % 2 ? 1 : -1)
+
+type Slab = { x0: number; x1: number; z0: number; z1: number; top: number }
+
+/** 部品の中の台。位置は、部品の中の位置 */
+export function slabsOf(piece: Piece): Slab[] {
+  if (piece.kind !== 'room' || piece.theme !== 'loft') return []
+  const side = loftSide(piece)
+  const [x0, x1] = side < 0 ? [-piece.w / 2, -piece.w / 2 + LOFT.width] : [piece.w / 2 - LOFT.width, piece.w / 2]
+  const rise = LOFT.top / LOFT.steps
+  const steps = Array.from({ length: LOFT.steps }, (_, i) => {
+    const z0 = LOFT.start - i * LOFT.run
+    return { x0, x1, z0, z1: z0 - LOFT.run, top: (i + 1) * rise }
+  })
+  const near = LOFT.start - LOFT.steps * LOFT.run
+  const far = near - LOFT.near - LOFT.gap
+  return [...steps, { x0, x1, z0: near, z1: near - LOFT.near, top: LOFT.top }, { x0, x1, z0: far, z1: far - LOFT.far, top: LOFT.top }]
+}
+
+/** 集めるものを置く場所。top は、足もとの高さ（0 は床）。crate なら、world-station.ts がそこに木箱を置く（跳ばないと届かない） */
+type Perch = { x: number; z: number; top: number; crate?: boolean }
+
+/** 部品の中の、集めるものの場所。位置は、部品の中の位置 */
+export function perchesOf(piece: Piece): Perch[] {
+  switch (piece.kind) {
+    case 'tube':
+      switch (piece.look) {
+        case 'gallery':
+          return [{ x: 0, z: -piece.length / 2, top: 0 }]
+        case 'store':
+          return [{ x: 2.1, z: -11.4, top: 0.7 }]
+        case 'plain':
+        case 'window':
+          return []
+      }
+    // oxlint-disable-next-line no-fallthrough -- 上の switch は、すべての場合で return する
+    case 'room':
+      switch (piece.theme) {
+        case 'store':
+          return [{ x: 0, z: -piece.d / 2, top: 0 }]
+        case 'bay': {
+          // ゲートのない側に置く（端末の前をふさがない）
+          const side = piece.openings.some((o) => o.wall === 'west' && o.type === 'gate') ? 1 : -1
+          return [{ x: side * 5.6, z: -4.8, top: 0.8, crate: true }]
+        }
+        case 'reactor':
+          return [{ x: 5.6, z: -10.6, top: 0.8, crate: true }]
+        case 'loft': {
+          const side = loftSide(piece)
+          const far = LOFT.start - LOFT.steps * LOFT.run - LOFT.near - LOFT.gap
+          return [
+            { x: side * (piece.w / 2 - LOFT.width / 2), z: far - LOFT.far / 2, top: LOFT.top },
+            { x: -side * 5.2, z: -5, top: 0.8, crate: true },
+          ]
+        }
+        case 'dock':
+        case 'junction':
+          return []
+      }
+  }
+}
+
+/** 天井の高さ。通路は、壁ぎわで斜めに低くなる。どの部品の上でもなければ（ゲートの開口）、扉の高さ */
+export function ceilingOf(stage: Stage, x: number, z: number) {
+  for (const piece of stage.pieces) {
+    if (!inside(floorOf(piece), x, z)) continue
+    if (piece.kind === 'room') return piece.h
+    const across = Math.abs(localOf(piece.at, x, z).x)
+    return Math.min(HEIGHT, EAVE + ((HALF - across) / (HALF - ROOF)) * (HEIGHT - EAVE))
+  }
+  return DOOR_HEIGHT
+}
+
 /** 隔壁の前で止まる距離と、壁の前で止まる距離 */
 const AT_BULK = BULK / 2 + BODY
 const AT_WALL = WALL + BODY
@@ -185,8 +284,14 @@ const pick = <T>(rand: Rand, list: readonly T[]) => list[Math.floor(rand() * lis
 const sideWall = (side: Side): Wall => (side < 0 ? 'west' : 'east')
 
 function tube(rand: Rand, at: Place, length: number, ends: [TubeEnd, TubeEnd], toGate = false): Tube {
-  // 短い通路には、窓も貨物も収まらない
-  const look = length >= TUBE.mid ? pick(rand, ['plain', 'window', 'window', 'store'] as const) : 'plain'
+  // 短い通路には、窓 1 つも貨物も収まらない。両側が窓の通路は、長さに合わせて窓を作るので、短くてもよい
+  const looks: readonly TubeLook[] =
+    length >= TUBE.mid
+      ? ['plain', 'window', 'gallery', 'gallery', 'store']
+      : length >= TUBE.short
+        ? ['plain', 'plain', 'gallery']
+        : ['plain']
+  const look = pick(rand, looks)
   return { kind: 'tube', at, length, ends, look, side: rand() < 0.5 ? -1 : 1, toGate }
 }
 
@@ -294,6 +399,25 @@ const reactor: Pattern = {
   },
 }
 
+/** 2 階のある部屋。横の壁に沿って、階段で上がる 2 階がある */
+const loft: Pattern = {
+  name: 'loft',
+  turn: 0,
+  weight: 2,
+  build(rand, at, end) {
+    const a = tube(rand, at, TUBE.short, [end, 'arch'])
+    const exit: Opening = { wall: 'north', at: 0, type: 'gate' }
+    const r = room(rand, beyond(a), 14, 16, 6.2, 'loft', [exit])
+    return {
+      pieces: [a, r],
+      gate: openingPlace(r, exit),
+      wide: false,
+      path: [...tubePath(a), center(r), worldOf(r.at, 0, -r.d + 3)],
+      spurs: [],
+    }
+  },
+}
+
 /** 十字路。横には、行き止まりの倉庫 */
 const cross: Pattern = {
   name: 'cross',
@@ -344,6 +468,7 @@ const PATTERNS: Pattern[] = [
   bay('west'),
   bay('east'),
   reactor,
+  loft,
   cross,
   zig(-1),
   zig(1),
@@ -437,6 +562,8 @@ export function createLayout(count: number, seed: number): Layout {
       walk: draft.pieces.map(walkOf),
       path: draft.path,
       spurs: draft.spurs,
+      decks: [],
+      gems: [],
     })
     cursor = draft.gate
     end = 'bulk'
@@ -447,19 +574,31 @@ export function createLayout(count: number, seed: number): Layout {
   const floors = [...stages.flatMap((stage) => stage.floor), hallFloor]
   // 窓は、外に何もない側にだけ付ける。ほかの区画が窓の外に浮かんで見えないようにするため
   for (const piece of stages.flatMap((stage) => stage.pieces)) {
-    if (piece.kind !== 'tube' || piece.look !== 'window') continue
+    if (piece.kind !== 'tube' || (piece.look !== 'window' && piece.look !== 'gallery')) continue
     // まっすぐ外と、斜めに見える範囲。斜めの範囲を壁から離すのは、通路の両端の部屋（通路より幅が広い）を数えないため
     const open = (side: Side) => {
-      const views = [rectOf(piece.at, side * (HALF + 0.5), side * 80, -4, -13.5), rectOf(piece.at, side * (HALF + 4.3), side * 80, 6, -24)]
+      const along = piece.look === 'gallery' ? piece.length : 13.5
+      const views = [
+        rectOf(piece.at, side * (HALF + 0.5), side * 80, -1.5, -along),
+        rectOf(piece.at, side * (HALF + 4.3), side * 80, 6, -along - 10.5),
+      ]
       return floors.every((other) => views.every((view) => !overlaps(view, other)))
     }
     // 北を向く側を先に試す（惑星が見える）
     const north: Side = SIN[piece.at.q] >= 0 ? 1 : -1
     const sides: Side[] = piece.at.q === 0 ? [piece.side, -piece.side as Side] : [north, -north as Side]
-    const side = sides.find(open)
-    if (side) piece.side = side
+    const clear = sides.filter(open)
+    // 両側が窓の通路（gallery）は、両側とも外に何もないときだけ。片側だけなら、窓 1 つの通路にする
+    if (piece.look === 'gallery' && clear.length < 2) piece.look = piece.length >= TUBE.mid ? 'window' : 'plain'
+    if (clear.length) piece.side = clear[0]
     else piece.look = 'plain'
   }
+  // 窓を決めたあとで置く。集めるものの場所は、通路の見た目で変わるため
+  for (const stage of stages)
+    for (const piece of stage.pieces) {
+      stage.decks.push(...slabsOf(piece).map(({ x0, x1, z0, z1, top }) => ({ rect: rectOf(piece.at, x0, x1, z0, z1), top })))
+      stage.gems.push(...perchesOf(piece).map(({ x, z, top }) => ({ ...worldOf(piece.at, x, z), y: top + FLOAT })))
+    }
 
   return {
     stages,

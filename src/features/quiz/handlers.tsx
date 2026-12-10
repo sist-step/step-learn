@@ -4,7 +4,7 @@ import { Hono, type Context } from 'hono'
 import { coursePath } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
 import { type Form, intParam, readFields, readForm, redirectWith } from '../../lib/http'
-import { playRoomKey } from './play'
+import { playOptionsOf, playRoomKey } from './play'
 import { playAnswer, playClose, playFinish, playNext, playReset } from './play-server'
 import {
   MAX_QUIZ_ATTEMPTS,
@@ -21,7 +21,7 @@ import {
 import type { QuizAttemptSummary, QuizStore } from './quiz-store'
 import { rateLimiter } from '../../lib/rate-limit'
 import type { AppEnv } from '../../lib/types'
-import { ResultPage, ResultsPage, resultsUrl, type QuestionStat, type ResultRow } from './views'
+import { BoardPage, ResultPage, ResultsPage, resultsUrl, type QuestionStat, type ResultRow } from './views'
 
 type C = Context<AppEnv>
 
@@ -157,7 +157,7 @@ export function createQuizHandlers({ resolve }: QuizBackend) {
     const key = roomKey(ctx)
     switch (fields.op) {
       case 'next':
-        return c.json({ ok: playNext(key, settings.questions, settings.timeLimit, settings.showAnswers === 1) })
+        return c.json({ ok: playNext(key, settings.questions, playOptionsOf(settings)) })
       case 'close':
         return c.json({ ok: playClose(key) })
       case 'reset':
@@ -173,6 +173,23 @@ export function createQuizHandlers({ resolve }: QuizBackend) {
         return c.json({ ok: true, recorded: answers.size })
       }
     }
+  }
+
+  /** 投影用の画面（教室のプロジェクターに映す）。進行役だけが開ける */
+  async function board(c: C) {
+    const ctx = await manage(c)
+    if (!ctx || !isMultiQuiz(ctx.settings)) return c.notFound()
+    const { access, item, settings, page } = ctx
+    return c.render(
+      <BoardPage
+        access={access}
+        item={item}
+        pageUrl={page}
+        room={roomKey(ctx)}
+        questions={settings.questions.map(({ prompt, code }) => ({ prompt, code }))}
+      />,
+      { title: `投影用の画面 - ${item.title}` },
+    )
   }
 
   // ---------------------------------------------------------------- 教師: 受験結果を見る
@@ -250,7 +267,7 @@ export function createQuizHandlers({ resolve }: QuizBackend) {
     )
   }
 
-  return { submit, check, answer, control, list, show, grade }
+  return { submit, check, answer, control, board, list, show, grade }
 }
 
 /** /courses の下に組み込むルート。ログインの確認は、組み込む側で先に済ませておく */
@@ -260,6 +277,7 @@ export function quizRoutes(h: ReturnType<typeof createQuizHandlers>) {
   app.post('/:id/items/:iid/quiz/check', h.check)
   app.post('/:id/items/:iid/quiz/answer', h.answer)
   app.post('/:id/items/:iid/quiz/play', h.control)
+  app.get('/:id/items/:iid/quiz/board', h.board)
   app.get('/:id/items/:iid/quiz/results', h.list)
   app.get('/:id/items/:iid/quiz/results/:uid', h.show)
   app.post('/:id/items/:iid/quiz/results/:uid/grade', h.grade)

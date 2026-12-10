@@ -72,6 +72,11 @@ export const DEFAULT_TIME_LIMIT = 60
 
 export const isQuizTimeLimit = (v: unknown): v is (typeof QUIZ_TIME_LIMITS)[number] => QUIZ_TIME_LIMITS.some((limit) => limit === v)
 
+/** マルチプレイのチームの数（設定の選択肢）。0 は、チームに分けない */
+export const QUIZ_TEAM_COUNTS = ['0', '2', '3', '4'] as const
+
+export const isQuizTeamCount = (v: unknown): v is (typeof QUIZ_TEAM_COUNTS)[number] => QUIZ_TEAM_COUNTS.some((count) => count === v)
+
 export const timeLimitLabel = (seconds: number) => (seconds % 60 === 0 ? `${seconds / 60} 分` : `${seconds} 秒`)
 
 const MAX_QUIZ_QUESTIONS = 50
@@ -777,6 +782,12 @@ export type QuizSettings = {
   multi: number
   /** マルチプレイの、1 問の制限時間（秒） */
   timeLimit: number
+  /** マルチプレイで、入っている学生の全員が答えたら、時間の前にしめきる（0 / 1） */
+  autoClose: number
+  /** マルチプレイで、答えの速さと正誤で得点を付けて、順位を出す（0 / 1）。成績には入れない */
+  ranking: number
+  /** マルチプレイのチームの数。0 は、チームに分けない */
+  teams: number
 }
 
 export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
@@ -786,6 +797,9 @@ export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
   look: 'plain',
   multi: 0,
   timeLimit: DEFAULT_TIME_LIMIT,
+  autoClose: 0,
+  ranking: 1,
+  teams: 0,
 }
 
 /** マルチプレイで出す小テストか。標準の見た目では、設定が残っていても 1 人ずつ受ける */
@@ -799,6 +813,9 @@ export const quizSettingsOf = (data: Record<string, unknown>): QuizSettings => (
   look: isQuizLook(data.look) ? data.look : 'plain',
   multi: data.multi === 1 ? 1 : 0,
   timeLimit: typeof data.timeLimit === 'number' ? data.timeLimit : DEFAULT_TIME_LIMIT,
+  autoClose: data.autoClose === 1 ? 1 : 0,
+  ranking: data.ranking === 0 ? 0 : 1,
+  teams: isQuizTeamCount(String(data.teams)) ? Number(data.teams) : 0,
 })
 
 // ---------------------------------------------------------------- 出題

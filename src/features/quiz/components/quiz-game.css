@@ -66,7 +66,7 @@
 [data-play] .qg-world-canvas { outline: none; touch-action: none; }
 
 /* 画面に重ねる表示。色をテーマに合わせないのは、ステーションがいつも暗く、ライトの白い札が明かりより目立ってしまうため */
-[data-play] :is(.qg-hud > .btn, .qg-world-score, .qg-quest, .qg-act) {
+[data-play] :is(.qg-hud > .btn, .qg-sound, .qg-world-score, .qg-quest, .qg-act) {
   border-color: transparent;
   background: color-mix(in srgb, var(--qg-night) 76%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--qg-glow) 40%, transparent);
@@ -76,6 +76,11 @@
 [data-play] .qg-hud { position: absolute; z-index: 2; top: 16px; left: 16px; display: flex; align-items: center; gap: 10px; }
 .qg-world-score { display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 14px; border-radius: 999px; font-size: var(--fs-md); font-weight: 700; font-variant-numeric: tabular-nums; }
 .qg-world-score > .icon { color: var(--qg-go); }
+/* 見つけたクリスタルの数と、音の切り替え。地図の下と左に置く */
+.qg-gems, .qg-sound { display: none; }
+[data-play] .qg-gems:not([hidden]) { position: absolute; z-index: 2; top: 172px; right: 16px; display: flex; justify-content: center; width: 148px; pointer-events: none; }
+[data-play] .qg-sound { position: absolute; z-index: 2; top: 16px; right: 180px; display: inline-flex; }
+[data-play]:is([data-qg-open], [data-qg-paused]) :is(.qg-gems, .qg-sound) { display: none; }
 /* いま何をすればよいかの案内 */
 [data-play] .qg-quest { position: absolute; z-index: 2; top: 16px; left: 50%; display: block; max-width: calc(100% - 640px); margin: 0; padding: 7px 18px; border-radius: 999px; font-size: var(--fs-md); font-weight: 700; text-align: center; translate: -50% 0; pointer-events: none; }
 [data-play] .qg-quest:empty { display: none; }
@@ -90,7 +95,12 @@
 .qg-live p { margin: 0; }
 .qg-live-status { display: flex; align-items: center; gap: 6px; font-weight: 700; }
 .qg-live-clock { min-width: 3.4em; padding: 2px 10px; border-radius: 999px; background: var(--surface-3); font: 800 var(--fs-lg) var(--mono); font-variant-numeric: tabular-nums; text-align: center; }
-.qg-live-clock[hidden], .qg-live > .btn[hidden] { display: none; }
+.qg-live-clock[hidden], .qg-live > .btn[hidden], .qg-live > p[hidden] { display: none; }
+.qg-live-score { padding: 2px 10px; border-radius: 999px; background: var(--surface-3); font-weight: 800; font-variant-numeric: tabular-nums; }
+.qg-live-team { display: flex; align-items: center; gap: 6px; font-weight: 800; }
+.qg-live-team::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--qg-team); }
+/* 帯の下の段に回すのは、名前が何人も並ぶと、残り時間とボタンが押し出されるため */
+.qg-live-waiting { flex-basis: 100%; color: var(--text-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 /* 残りわずかを赤にしないのは、赤ペンを「できた」の印だけに使うため（下の .qg-panel-msg と同じ） */
 [data-qg-hurry] .qg-live-clock { background: var(--qg-amber); color: var(--qg-night); }
 [data-qg-offline] .qg-live-status { color: var(--text-2); }
@@ -99,6 +109,9 @@
 [data-play] > .qg-live > .qg-live-clock { background: color-mix(in srgb, var(--qg-glow) 20%, transparent); }
 [data-play][data-qg-hurry] > .qg-live > .qg-live-clock { background: var(--qg-amber); }
 [data-play] > .qg-live > .icon-btn { color: var(--qg-ink); }
+[data-play] > .qg-live > .qg-live-score { background: color-mix(in srgb, var(--qg-glow) 20%, transparent); }
+/* 帯の下に離して置くのは、3D の画面では帯が 1 行のピルで、下の段に回せないため */
+[data-play] > .qg-live > .qg-live-waiting { position: absolute; top: calc(100% + 6px); left: 0; width: max-content; max-width: min(60vw, 520px); padding: 4px 12px; border-radius: 12px; background: color-mix(in srgb, var(--qg-night) 78%, transparent); color: var(--qg-ink); }
 [data-play][data-qg-multi] .qg-quest { top: 66px; }
 /* 一覧で出すときは、出ている問題だけを見せて、その下に「こたえを送る」を出す */
 [data-qg-multi]:not([data-play]) .qg-stage:not([data-qg-live]) { display: none; }
@@ -110,7 +123,30 @@
 .qg-explain[data-tone='miss'] .qg-explain-badge { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--text); }
 .qg-explain[data-tone='miss'] .qg-explain-badge > .icon { display: none; }
 .qg-explain-tally { margin: 0; color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
-.qg-explain-title[hidden], .qg-explain-tally[hidden] { display: none; }
+.qg-explain-title[hidden], .qg-explain-tally[hidden], .qg-explain-gain[hidden], .qg-chart[hidden], .qg-ranks[hidden] { display: none; }
+.qg-explain[data-tone='host'] .qg-explain-badge { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--text); }
+.qg-explain[data-tone='host'] .qg-explain-badge > .icon { display: none; }
+.qg-explain-gain { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* 順位とチームの得点（play-render.ts の fillTop / fillTeams）。投影用の画面（quiz-board.css）でも同じクラスを使う */
+.qg-ranks { display: grid; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.qg-rank { display: grid; grid-template-columns: 3.2em auto 1fr auto; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 10px; background: var(--surface-2); font-variant-numeric: tabular-nums; }
+.qg-rank.is-me { box-shadow: inset 0 0 0 2px var(--mark); }
+.qg-rank-no { font-weight: 800; }
+.qg-rank-team { width: 12px; height: 12px; border-radius: 50%; }
+.qg-rank-team[hidden] { display: block; visibility: hidden; width: 0; }
+.qg-rank-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qg-rank-score { font-weight: 700; }
+
+/* しめきった問題の集計（play-render.ts の fillChart） */
+.qg-chart { display: grid; gap: 6px; width: 100%; }
+.qg-bar { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 4em; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.qg-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qg-bar-track { height: 14px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.qg-bar-fill { display: block; height: 100%; min-width: 2px; border-radius: 999px; background: var(--border-strong); }
+.qg-bar.is-right .qg-bar-label { font-weight: 800; }
+.qg-bar.is-right .qg-bar-fill { background: var(--pen); }
+.qg-bar-count { text-align: right; font-weight: 700; }
 
 /* 視点の真ん中の照準。端末に手が届くと、輪に変わる */
 [data-play]:not([data-qg-paused], [data-qg-open], [data-qg-explaining]) .qg-aim { position: absolute; z-index: 2; top: 50%; left: 50%; display: block; width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--qg-ink) 80%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--qg-night) 55%, transparent); translate: -50% -50%; pointer-events: none; transition: width 0.12s, height 0.12s, background 0.12s; }
@@ -138,6 +174,18 @@
 /* 「つかう」の上ではなく左に置くのは、狭い画面では、上に地図があるため。「つかう」より小さく暗くするのは、問題をひらくボタンを目立たせるため */
 .qg-pad-jump { position: absolute; z-index: 2; right: 138px; bottom: 34px; width: 72px; height: 72px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--qg-night) 55%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--qg-glow) 40%, transparent); color: var(--qg-ink); font: 800 var(--fs-xs) var(--font); touch-action: none; }
 .qg-pad-jump:active { scale: 0.94; }
+/* リアクション（マルチプレイだけ）。マウスを固定している間は押せないので、パソコンではキー（1〜4）の並びの見本になる */
+.qg-emotes { display: none; }
+[data-play][data-qg-multi] .qg-emotes { position: absolute; z-index: 2; bottom: 16px; left: 50%; display: flex; gap: 6px; padding: 4px; border-radius: 999px; background: color-mix(in srgb, var(--qg-night) 55%, transparent); translate: -50% 0; }
+[data-play]:is([data-qg-open], [data-qg-paused], [data-qg-explaining]) .qg-emotes { display: none; }
+.qg-emote { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; font-size: var(--fs-lg); line-height: 1; cursor: pointer; touch-action: manipulation; }
+.qg-emote:active { scale: 0.88; }
+@media (hover: hover) { .qg-emote:hover { background: color-mix(in srgb, var(--qg-ink) 18%, transparent); } }
+/* タッチ端末では、下の段にスティックとボタンがあるので、スティックの上へ移す */
+@media (hover: none), (pointer: coarse) {
+  [data-play][data-qg-multi] .qg-emotes { bottom: 160px; left: 16px; translate: none; }
+  .qg-emote { width: 40px; height: 40px; }
+}
 .qg-pad-btn { position: absolute; z-index: 2; right: 28px; bottom: 44px; width: 96px; height: 96px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--qg-glow) 88%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--qg-night) 55%, transparent); color: var(--qg-night); font: 800 var(--fs-md) var(--font); touch-action: none; }
 
 /* 端末の画面: 問題の欄を、画面の真ん中に重ねて開く。3D の端末の前にカメラが寄ってから出るので、端末の画面をのぞきこんだように見える */
@@ -252,6 +300,8 @@
   .qg-start-title { font-size: var(--fs-xl); }
   [data-play] .qg-hud { gap: 6px; flex-wrap: wrap; }
   [data-play] .qg-map { top: auto; right: 12px; bottom: 156px; width: 104px; height: 104px; }
+  [data-play] .qg-gems:not([hidden]) { top: auto; right: 12px; bottom: 268px; width: 104px; padding-inline: 8px; font-size: var(--fs-sm); }
+  [data-play] .qg-sound { top: auto; right: 12px; bottom: 308px; }
   [data-play][data-qg-open] > .qg-panel { width: calc(100% - 16px); max-height: calc(100% - 20px); }
   [data-play] .qg-panel-foot > .btn { min-width: 0; flex: 1; }
 }

@@ -23,7 +23,7 @@ import { checkPassword } from './password'
 import { isMediaFile, isOpenableFile } from './preview'
 import { PUBLICATION_STATUSES } from '../features/publication/publication'
 import { PLAY_OPS } from '../features/quiz/play'
-import { DEFAULT_TIME_LIMIT, QUIZ_LOOKS, QUIZ_TIME_LIMITS, readQuizForm } from '../features/quiz/quiz'
+import { DEFAULT_TIME_LIMIT, QUIZ_LOOKS, QUIZ_TEAM_COUNTS, QUIZ_TIME_LIMITS, readQuizForm } from '../features/quiz/quiz'
 import { readRestrictionForm } from './restriction'
 import {
   COMPLETIONS,
@@ -91,6 +91,12 @@ const timeLimit = () =>
   z.pipe(
     choice(QUIZ_TIME_LIMITS, `${DEFAULT_TIME_LIMIT}`),
     z.transform((s: (typeof QUIZ_TIME_LIMITS)[number]) => Number(s)),
+  )
+
+const teamCount = () =>
+  z.pipe(
+    choice(QUIZ_TEAM_COUNTS, '0'),
+    z.transform((s: (typeof QUIZ_TEAM_COUNTS)[number]) => Number(s)),
   )
 
 const username = () => z.pipe(z.pipe(text('ユーザー名', 100), z.transform(normalizeUsername)), z.string().check(rule(checkUsername)))
@@ -391,6 +397,9 @@ const itemEdit = z
     look: choice(QUIZ_LOOKS, 'plain'),
     multi: flag(),
     time_limit: timeLimit(),
+    auto_close: flag(),
+    ranking: flag(),
+    teams: teamCount(),
     // 問いごとの誤りを外側の object で出すのは、questions と同じく、問いの入力欄に出せるようにするため
     survey_questions: z.transform((v: unknown) => readSurveyForm(typeof v === 'string' ? v : '')),
     anonymous: flag(),
@@ -554,6 +563,9 @@ const extraQuiz = z
     look: choice(QUIZ_LOOKS, 'plain'),
     multi: flag(),
     time_limit: timeLimit(),
+    auto_close: flag(),
+    ranking: flag(),
+    teams: teamCount(),
   })
   .check(
     z.superRefine((v, ctx) => {
