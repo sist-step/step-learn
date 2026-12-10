@@ -707,7 +707,7 @@ const FocusChip = ({ focus, removable }: { focus: { title: string; href: string 
 )
 
 /**
- * ヘッダーで作業するマスコット。チャットが始まるまでは隠し、client.ts（flyAiBuddy）が真ん中のマスコットから飛ばして出す。
+ * ヘッダーで作業するマスコット。チャットが始まるまでは隠し、client.ts が真ん中のマスコットから飛ばして出す（client/mascot-body.ts の flyMascot）。
  * 状態の切り替えは client.ts の setAiBuddy
  */
 // 印を状態ごとに全部描いておくのは、client.ts が hidden を切り替えるだけで出し分けられるようにするため

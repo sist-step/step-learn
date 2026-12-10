@@ -1,5 +1,5 @@
 import type { IconName } from '../../components/icons'
-import type { MascotLook, MascotMood, MascotMotion, MascotPose, MascotProp } from '../../components/mascot'
+import type { MascotLook, MascotMood, MascotMotion, MascotPace, MascotPose, MascotProp } from '../../components/mascot'
 import type { AiActivity } from './ai-agent'
 
 /**
@@ -11,7 +11,7 @@ import type { AiActivity } from './ai-agent'
 export type AiBuddyState =
   AiActivity | 'idle' | 'break' | 'doze' | 'think' | 'write' | 'summarize' | 'ask' | 'wait-file' | 'applied' | 'done' | 'error' | 'stopped'
 
-type AiBuddyLook = { mood: MascotMood; pose: MascotPose; motion: MascotMotion; look: MascotLook; prop: MascotProp }
+type AiBuddyLook = { mood: MascotMood; pose: MascotPose; motion: MascotMotion; look: MascotLook; prop: MascotProp; pace?: MascotPace }
 
 export const AI_BUDDY_LOOKS: Record<AiBuddyState, AiBuddyLook> = {
   idle: { mood: 'normal', pose: 'idle', motion: 'float', look: 'front', prop: 'none' },
@@ -20,18 +20,18 @@ export const AI_BUDDY_LOOKS: Record<AiBuddyState, AiBuddyLook> = {
   think: { mood: 'thinking', pose: 'idle', motion: 'tilt', look: 'up', prop: 'none' },
   write: { mood: 'normal', pose: 'type', motion: 'none', look: 'down', prop: 'laptop' },
   summarize: { mood: 'thinking', pose: 'hold', motion: 'nod', look: 'down', prop: 'book' },
-  courses: { mood: 'normal', pose: 'idle', motion: 'none', look: 'front', prop: 'magnifier' },
-  course: { mood: 'surprised', pose: 'hold', motion: 'none', look: 'down', prop: 'magnifier' },
+  courses: { mood: 'normal', pose: 'idle', motion: 'search', look: 'front', prop: 'magnifier' },
+  course: { mood: 'surprised', pose: 'hold', motion: 'peek', look: 'down', prop: 'magnifier' },
   item: { mood: 'normal', pose: 'hold', motion: 'none', look: 'down', prop: 'book' },
-  file: { mood: 'surprised', pose: 'hold', motion: 'none', look: 'down', prop: 'book' },
-  docs: { mood: 'thinking', pose: 'idle', motion: 'none', look: 'up', prop: 'magnifier' },
+  file: { mood: 'surprised', pose: 'hold', motion: 'none', look: 'down', prop: 'book', pace: 'fast' },
+  docs: { mood: 'thinking', pose: 'idle', motion: 'search', look: 'up', prop: 'magnifier', pace: 'slow' },
   doc: { mood: 'normal', pose: 'hold', motion: 'nod', look: 'down', prop: 'book' },
-  create: { mood: 'happy', pose: 'type', motion: 'none', look: 'down', prop: 'laptop' },
-  arrange: { mood: 'normal', pose: 'open', motion: 'wiggle', look: 'down', prop: 'none' },
-  propose: { mood: 'thinking', pose: 'type', motion: 'none', look: 'down', prop: 'laptop' },
+  create: { mood: 'happy', pose: 'type', motion: 'none', look: 'down', prop: 'laptop', pace: 'fast' },
+  arrange: { mood: 'normal', pose: 'open', motion: 'shuffle', look: 'down', prop: 'none' },
+  propose: { mood: 'thinking', pose: 'type', motion: 'none', look: 'down', prop: 'laptop', pace: 'slow' },
   request: { mood: 'normal', pose: 'open', motion: 'float', look: 'front', prop: 'none' },
   question: { mood: 'thinking', pose: 'hold', motion: 'nod', look: 'down', prop: 'notes' },
-  apply: { mood: 'happy', pose: 'type', motion: 'none', look: 'down', prop: 'laptop' },
+  apply: { mood: 'happy', pose: 'type', motion: 'none', look: 'down', prop: 'laptop', pace: 'fast' },
   ask: { mood: 'normal', pose: 'raise', motion: 'bounce', look: 'down', prop: 'none' },
   'wait-file': { mood: 'normal', pose: 'open', motion: 'bounce', look: 'down', prop: 'none' },
   applied: { mood: 'happy', pose: 'cheer', motion: 'hop', look: 'front', prop: 'none' },

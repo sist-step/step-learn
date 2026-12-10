@@ -46,7 +46,7 @@
 .auth-floor .mascot-walker:not([data-state='jump'], [data-state='held'])::before { opacity: 1; }
 /* ロゴと同じ高さに縮めないのは、マスコットの大きさが歩き回るときと変わってしまうため。行の高さはロゴのときのままにする */
 .brand-home { flex: none; display: grid; place-items: center; width: 52px; height: 50px; margin-block: -9px; transition: width var(--dur-move) var(--ease-move); }
-/* is-placed は client/mascot.ts がマスコットの居場所で付け外しする。最初から見せないのは、家にマスコットがいる間はロゴが後ろに透けるため */
+/* is-placed は client/mascot-walker.ts がマスコットの居場所で付け外しする。最初から見せないのは、家にマスコットがいる間はロゴが後ろに透けるため */
 .brand-home .brand-mark { opacity: 0; scale: 0.3; transition: opacity var(--dur-enter) var(--ease), scale var(--dur-enter) var(--ease-enter); }
 /* ロゴを置いたら家をロゴの幅に縮めるのは、マスコットの幅のままだと、文字との間がほかの画面のブランドより広く空くため */
 .brand-home.is-placed { width: var(--brand-mark); }

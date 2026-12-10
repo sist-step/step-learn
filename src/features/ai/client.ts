@@ -10,6 +10,8 @@ import { renderMarkdown } from '../../lib/markdown'
 import { AI_PANEL_DOCKED, setSetting } from '../../lib/settings'
 import { carriesFiles, confirmNear, dropZoneOf, toast } from '../../client/core'
 import { initMascots } from '../../client/mascot'
+import { flyMascot } from '../../client/mascot-body'
+import { wearMascot } from '../../client/mascot-engine'
 import { $$, fetchJson, flushStyle, reducedMotion } from '../../client/dom'
 
 // --- AI アシスタントのパネル（features/ai/components/ai-panel.tsx）
@@ -266,7 +268,7 @@ async function refreshAiPanel(model?: string) {
   if (buddy && buddyBox && nextBuddy && !nextBuddy.hidden) nextBuddy.replaceWith(buddy)
   else if (buddyBox) {
     const introMascot = next.querySelector<HTMLElement>('[data-ai-intro]:not([hidden]) .mascot')
-    if (introMascot) flyAiBuddy(buddyBox, introMascot)
+    if (introMascot) flyMascot(introMascot, buddyBox)
   }
   settleAiBuddy(next)
   // 選ぼうとしているアイテムを持ち越すのは、最初の発言を断られて入力欄に戻ったとき、送り直すとアイテムを選ばずに始まるため
@@ -355,7 +357,6 @@ addEventListener('focus', () => void syncAiPanel())
 const AI_BUDDY_FLASH_MS: Partial<Record<AiBuddyState, number>> = { applied: 1400, done: 2200, error: 3000, stopped: 1400 }
 const AI_BUDDY_BREAK_AFTER = 25_000
 const AI_BUDDY_DOZE_AFTER = 120_000
-const AI_BUDDY_FLY_MS = 750
 // ツールを終えた時点で「考えています」に戻さないのは、ツールの多くは一瞬で終わり、何を見ていたのかが見えないまま次へ移るため
 const AI_BUDDY_HOLD_MS = 1600
 let aiBuddyBase: AiBuddyState = 'idle'
@@ -370,9 +371,8 @@ function paintAiBuddy(state: AiBuddyState) {
   const mascot = buddy?.querySelector<HTMLElement>('[data-mascot]')
   if (!buddy || !mascot || buddy.dataset.state === state) return
   buddy.dataset.state = state
-  Object.assign(mascot.dataset, AI_BUDDY_LOOKS[state])
   mascot.toggleAttribute('data-steady', state !== 'idle')
-  mascot.removeAttribute('data-quirk')
+  wearMascot(mascot, AI_BUDDY_LOOKS[state])
   for (const mark of $$<HTMLElement>('[data-ai-buddy-mark]', buddy)) mark.hidden = mark.dataset.aiBuddyMark !== state
 }
 
@@ -416,31 +416,6 @@ function showAiBuddy(panel: HTMLElement, shown: boolean) {
   const mark = panel.querySelector<HTMLElement>('[data-ai-mark]')
   if (buddy) buddy.hidden = !shown
   if (mark) mark.hidden = shown
-}
-
-// 位置を変える要素そのものではなく見た目だけを動かすのは、ヘッダーとチャットの始まりの画面の並びを、飛んでいるあいだも崩さないため
-/** from の位置から to のマスコットのいる場所まで、弧を描いて飛ばす */
-function flyAiBuddy(from: DOMRect, to: HTMLElement) {
-  if (reducedMotion()) return
-  const end = to.getBoundingClientRect()
-  if (!from.width || !end.width) return
-  const dx = from.left - end.left
-  const dy = from.top - end.top
-  const scale = from.width / end.width
-  const lift = Math.min(60, Math.abs(dy) / 3 + 20)
-  to.animate(
-    [
-      { transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${scale})` },
-      {
-        transformOrigin: '0 0',
-        transform: `translate(${dx * 0.45}px, ${Math.min(dy, 0) * 0.45 - lift}px) scale(${(scale + 1) / 2}) rotate(-10deg)`,
-        offset: 0.45,
-      },
-      { transformOrigin: '0 0', transform: 'scale(1.12, 0.88)', offset: 0.85 },
-      { transformOrigin: '0 0', transform: 'none' },
-    ],
-    { duration: AI_BUDDY_FLY_MS, easing: 'cubic-bezier(0.4, 0, 0.3, 1)' },
-  )
 }
 
 const aiMascotBox = (root: Element | null) => root?.querySelector('.mascot-svg')?.getBoundingClientRect() ?? null
@@ -779,7 +754,7 @@ async function sendAiMessage(retried = false, model = aiPanel()?.dataset.model) 
   const buddy = aiBuddy(panel)
   if (started && buddy) {
     showAiBuddy(panel, true)
-    if (introMascot) flyAiBuddy(introMascot, buddy)
+    if (introMascot) flyMascot(buddy, introMascot)
   }
   const sent = aiTemplate('user', text)
   const sentImage = sent.querySelector<HTMLAnchorElement>('[data-ai-image-link]')
@@ -802,7 +777,7 @@ async function sendAiMessage(retried = false, model = aiPanel()?.dataset.model) 
         intro.hidden = false
         showAiBuddy(panel, false)
         const to = intro.querySelector<HTMLElement>('.mascot')
-        if (from && to) flyAiBuddy(from, to)
+        if (from && to) flyMascot(to, from)
       }
       if (!input.value) input.value = text
       fitAiInput(input)

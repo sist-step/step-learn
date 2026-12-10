@@ -5,15 +5,17 @@ import { useStyle } from './style'
 
 const MASCOT_MOODS = ['normal', 'happy', 'sad', 'surprised', 'thinking', 'sleepy'] as const
 const MASCOT_POSES = ['idle', 'wave', 'greet', 'cheer', 'point', 'raise', 'open', 'type', 'hold', 'sip'] as const
-const MASCOT_MOTIONS = ['none', 'float', 'bounce', 'hop', 'wiggle', 'nod', 'tilt', 'shake', 'walk', 'swing'] as const
+const MASCOT_MOTIONS = ['none', 'float', 'bounce', 'hop', 'wiggle', 'nod', 'tilt', 'shake', 'swing', 'search', 'peek', 'shuffle'] as const
 const MASCOT_LOOKS = ['front', 'left', 'right', 'up', 'down'] as const
 const MASCOT_PROPS = ['none', 'laptop', 'book', 'mug', 'magnifier', 'notes'] as const
+const MASCOT_PACES = ['slow', 'normal', 'fast'] as const
 
 export type MascotMood = (typeof MASCOT_MOODS)[number]
 export type MascotPose = (typeof MASCOT_POSES)[number]
 export type MascotMotion = (typeof MASCOT_MOTIONS)[number]
 export type MascotLook = (typeof MASCOT_LOOKS)[number]
 export type MascotProp = (typeof MASCOT_PROPS)[number]
+export type MascotPace = (typeof MASCOT_PACES)[number]
 
 type MascotState = { mood: MascotMood; pose: MascotPose; motion: MascotMotion; look: MascotLook }
 
@@ -41,6 +43,7 @@ type MascotOwnProps = {
   motion?: MascotMotion
   look?: MascotLook
   prop?: MascotProp
+  pace?: MascotPace
   size?: number
   label?: string
   stand?: boolean
@@ -55,6 +58,7 @@ const HEIGHT_WITH_STAND = 220
 const HEIGHT_WITHOUT_STAND = 194
 
 // 表情やポーズを描き分けず全部の部品を置いておくのは、表示後に data-* を書き換えるだけで切り替えられるようにするため
+// 動きを CSS で付けないのは、client/mascot-engine.ts が data-* を読んで、すべてのマスコットを同じ仕組みで動かすため
 export const Mascot = ({
   act,
   mood,
@@ -62,6 +66,7 @@ export const Mascot = ({
   motion,
   look,
   prop = 'none',
+  pace,
   size = 120,
   label,
   stand = true,
@@ -81,7 +86,7 @@ export const Mascot = ({
       data-motion={motion ?? base.motion}
       data-look={look ?? base.look}
       data-prop={prop}
-      data-talking={say ? '' : undefined}
+      data-pace={pace}
       data-typing={say ? '' : undefined}
       {...rest}
     >
@@ -229,7 +234,7 @@ export const WalkingMascot = () => {
 }
 
 /** マスコットの遊び場。伝える情報のない空きに置く。ガラスの足場（床・棚・箱）の上を `WalkingMascot` が歩き、跳び移る */
-// 足場を同じクラスにまとめないのは、client.ts の WALKER_GROUNDS がセレクターごとに最初の 1 つだけを足場にするため
+// 足場を同じクラスにまとめないのは、client/mascot-walker.ts の WALKER_GROUNDS がセレクターごとに最初の 1 つだけを足場にするため
 export const MascotYard = () => {
   useStyle('/src/components/mascot.css')
   return (
