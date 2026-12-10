@@ -64,7 +64,7 @@ import { presentationBase } from '../presentation/presentation'
 import { publicationBase, type PublicationSettings, type PublicationView } from '../publication/publication'
 import { DEFAULT_FOLDER_SETTINGS, folderBase, type FolderSettings, type FolderView } from '../folder/folder'
 import { fileOpening } from '../../lib/preview'
-import { quizFormRows, type QuizFormRow, type QuizLook, type QuizSettings } from '../quiz/quiz'
+import { DEFAULT_TIME_LIMIT, quizFormRows, type QuizFormRow, type QuizLook, type QuizSettings } from '../quiz/quiz'
 import type { QuizView } from '../quiz/quiz-store'
 import { SurveyEditor, SurveyPanel, SurveySettingsCard } from '../survey/components/survey'
 import { surveyFormRows, type SurveyFormRow, type SurveySettings, type SurveyView } from '../survey/survey'
@@ -93,11 +93,13 @@ export type ItemInput = {
   userLimit: string
   /** コーディングエージェントの、教師が書く AI への指示 */
   instructions: string
-  /** 小テストの問題・合格にする正解の割合（入力欄の値）・不正解の問題の正解を見せるか・学生に出す見た目 */
+  /** 小テストの問題・合格にする正解の割合（入力欄の値）・不正解の問題の正解を見せるか・学生に出す見た目・マルチプレイ（0 / 1）と 1 問の制限時間（秒） */
   questions: QuizFormRow[]
   passPercent: string
   showAnswers: number
   look: QuizLook
+  multi: number
+  timeLimit: number
   /** アンケートの問いと、匿名・集計を見せる・回答を直せる（0 / 1） */
   surveyQuestions: SurveyFormRow[]
   anonymous: number
@@ -222,6 +224,8 @@ export const ItemEditPage = ({
     passPercent: quiz ? String(quiz.passPercent) : '',
     showAnswers: quiz?.showAnswers ?? 1,
     look: quiz?.look ?? 'plain',
+    multi: quiz?.multi ?? 0,
+    timeLimit: quiz?.timeLimit ?? DEFAULT_TIME_LIMIT,
     surveyQuestions: surveyFormRows(survey?.questions ?? []),
     anonymous: survey?.anonymous ?? 0,
     showResults: survey?.showResults ?? 0,
@@ -346,7 +350,7 @@ export const ItemEditPage = ({
             )}
             {code && <CodePeriodCard opensAt={v.opensAt} closesAt={v.closesAt} errors={errors} />}
             {quiz && <QuizGradingCard passPercent={v.passPercent} showAnswers={v.showAnswers} errors={errors} />}
-            {quiz && <QuizLookCard look={v.look} />}
+            {quiz && <QuizLookCard look={v.look} multi={v.multi} timeLimit={v.timeLimit} />}
             {survey && (
               <SurveySettingsCard
                 settings={{ anonymous: v.anonymous, showResults: v.showResults, allowEdit: v.allowEdit }}

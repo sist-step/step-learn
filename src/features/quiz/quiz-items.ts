@@ -12,6 +12,8 @@ export function getQuizSettings(itemId: number): QuizSettings {
       passPercent: quizItems.passPercent,
       showAnswers: quizItems.showAnswers,
       look: quizItems.look,
+      multi: quizItems.multi,
+      timeLimit: quizItems.timeLimit,
     })
     .from(quizItems)
     .where(eq(quizItems.itemId, itemId))
