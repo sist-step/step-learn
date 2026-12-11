@@ -1,8 +1,13 @@
 name: Desktop app
 
-# CI に入れないのは、デスクトップアプリに触れない PR でも毎回回すと、非公開リポジトリの Actions の無料枠を使い切るため
+# CI に入れないのは、デスクトップアプリに触れない PR や push でも毎回回すと、非公開リポジトリの Actions の無料枠を使い切るため
 on:
   pull_request:
+    paths:
+      - desktop/**
+      - .github/workflows/desktop.yml
+  push:
+    branches: [master]
     paths:
       - desktop/**
       - .github/workflows/desktop.yml
@@ -12,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # exe を作るところまで確かめないのは、Dockerfile の中で作っていて、desktop/ を変えた PR では Docker のワークフローが確かめるため
+  # exe を作るところまで確かめないのは、Dockerfile の中で作っていて、desktop/ を変えたときは Docker のワークフローが確かめるため
   desktop:
     runs-on: ubuntu-latest
     timeout-minutes: 15

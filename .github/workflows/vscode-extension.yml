@@ -1,8 +1,14 @@
 name: VS Code extension
 
-# CI に入れないのは、拡張機能に触れない PR でも毎回回すと、非公開リポジトリの Actions の無料枠を使い切るため
+# CI に入れないのは、拡張機能に触れない PR や push でも毎回回すと、非公開リポジトリの Actions の無料枠を使い切るため
 on:
   pull_request:
+    paths:
+      - vscode-extension/**
+      - .nvmrc
+      - .github/workflows/vscode-extension.yml
+  push:
+    branches: [master]
     paths:
       - vscode-extension/**
       - .nvmrc
