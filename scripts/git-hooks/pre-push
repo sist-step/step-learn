@@ -1,0 +1,41 @@
+#!/bin/sh
+# ビルドを入れないのは、push のたびに待つには長く、壊れていても CI と beta のイメージのビルドで止まるため
+set -u
+
+to_master=
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$remote_ref" = refs/heads/master ] || continue
+  case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+  to_master=$local_sha
+  base=$remote_sha
+done
+[ -n "$to_master" ] || exit 0
+
+fail() {
+  echo "pre-push: $1" >&2
+  exit 1
+}
+
+# push するコミットを別の場所に取り出して確かめないのは、node_modules を用意し直すと数分かかるため。代わりに作業ツリーがそのコミットと同じときだけ通す
+[ "$to_master" = "$(git rev-parse HEAD)" ] || fail "HEAD ではないコミットを master に push しようとしています。push するコミットを checkout してからやり直してください"
+[ -z "$(git status --porcelain)" ] || fail "コミットしていない変更があります。コミットするか片付けてから push してください"
+
+case "$base" in
+  *[!0]*)
+    if ! git cat-file -e "$base^{commit}" 2>/dev/null || ! git merge-base --is-ancestor "$base" HEAD; then
+      fail "origin の master に手元にないコミットがあります。git fetch origin && git rebase origin/master をしてから push してください"
+    fi
+    ;;
+  *) base=HEAD ;;
+esac
+
+run() {
+  echo "pre-push: npm run $*" >&2
+  npm run --silent "$@" >&2 || fail "npm run $* が失敗しました"
+}
+
+run typecheck
+run lint
+run format:check
+run db:check -- "$base"
+run db:check:moodle -- "$base"
