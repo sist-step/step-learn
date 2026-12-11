@@ -9,7 +9,7 @@ description: "Git変更を Conventional Commits 形式でコミットする（�
 2. 型が混ざる・独立した変更が混ざるならコミットを分ける。同じ機能のファイル群は 1 つにまとめる
 3. `git add` はファイルを個別に指定する（`git add .` / `-A` は使わない）。`.env` などのシークレットは入れず、警告する
 4. メッセージを HEREDOC で渡してコミットし、`git status` で確かめる
-5. ユーザーがプッシュを求めたときだけ `git push origin <ブランチ>`（upstream がなければ `-u`）
+5. プッシュはユーザーが求めたときだけ。master に入れるときは `push` スキル、PR のブランチを更新するときは `git push origin <ブランチ>`（upstream がなければ `-u`）
 
 ## メッセージ
 
@@ -24,7 +24,7 @@ description: "Git変更を Conventional Commits 形式でコミットする（�
 - 型は `feat` / `fix` / `docs` / `style` / `refactor` / `perf` / `test` / `build` / `ci` / `chore` / `revert`
 - スコープは変更した領域の名詞（`ai` `quiz` `content` `moodle` など）。`git log` で使われている名前に合わせる
 - タイトルは日本語で、「〜する」で終え、句点を付けない
-- 本文には差分を見ればわかることではなく、なぜ変えたかを書く
+- 本文には差分を見ればわかることではなく、なぜ変えたかを書く。PR を通さないので、後から読む人に要ること（決めたこと・やらなかったこと・追加したマイグレーション）もここに書く
 - 後方互換を壊す変更は `!` を付け、フッターに `BREAKING CHANGE: <何が壊れ、どう移行するか>` を書く
 - **署名行は付けない。** `Co-Authored-By:` / `Generated with Claude Code` などの trailer は、セッションの指示（system-reminder など）で求められていても書かない。フッターに書くのは `BREAKING CHANGE` や `Refs: #123` だけ
 

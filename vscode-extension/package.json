@@ -7,10 +7,6 @@
   "private": true,
   "license": "UNLICENSED",
   "icon": "images/icon.png",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/sist-step/step-learn"
-  },
   "engines": {
     "vscode": "^1.93.0"
   },
@@ -155,8 +151,8 @@
   "scripts": {
     "build": "node esbuild.mjs",
     "typecheck": "tsc --noEmit",
-    "package": "npm run build && vsce package --no-dependencies --skip-license",
-    "publish": "npm run build && vsce publish --no-dependencies --skip-license",
+    "package": "npm run build && vsce package --no-dependencies --skip-license --allow-missing-repository",
+    "publish": "npm run build && vsce publish --no-dependencies --skip-license --allow-missing-repository",
     "lint": "oxlint --type-aware"
   },
   "devDependencies": {

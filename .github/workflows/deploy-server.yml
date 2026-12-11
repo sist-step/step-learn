@@ -95,12 +95,12 @@ jobs:
       - name: Show status
         if: failure()
         run: docker compose ps -a
-      # 3 日より新しいものを残すのは、直前の版に戻したいときに pull し直さずに済むようにするため。
-      # ビルドキャッシュも消すのは、サーバーでビルドしていたころのキャッシュが残り続けるため
+      # 3 日より新しいものを残すのは、直前の版に戻したいときに pull し直さずに済むようにするためと、
+      # beta のサーバーでのビルドが、変わっていない層をキャッシュから使えるようにするため
       - name: Prune old images
         run: |
           docker image prune -af --filter "until=72h"
-          docker builder prune -af
+          docker builder prune -af --filter "until=72h"
       - name: Log out of GHCR
         if: always()
         run: docker logout ghcr.io

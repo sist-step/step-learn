@@ -1,9 +1,21 @@
 name: Docker
 
-# CI に入れないのは、イメージに関わらない PR でも毎回回すと、非公開リポジトリの Actions の無料枠を使い切るため。
-# アプリのコードだけを変えた PR でイメージが起動しなくなっても、beta へのデプロイ（イメージのビルドと起動）で止まる
+# CI に入れないのは、イメージに関わらない PR や push でも毎回回すと、非公開リポジトリの Actions の無料枠を使い切るため。
+# アプリのコードだけを変えたときにイメージが起動しなくなっても、beta へのデプロイ（イメージのビルドと起動）で止まる
 on:
   pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - compose.yaml
+      - package.json
+      - package-lock.json
+      - sandbox/**
+      - browser/**
+      - desktop/**
+      - .github/workflows/docker.yml
+  push:
+    branches: [master]
     paths:
       - Dockerfile
       - .dockerignore

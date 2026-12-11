@@ -6,7 +6,8 @@ on:
     branches: [master]
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # master を ref でまとめないのは、続けて push すると前の push の実行が取り消され、その push で増えたマイグレーションが確かめられずに残るため
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -24,20 +25,14 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # master への push で回し直さないのは、PR で通したものと同じで、ビルドが壊れていても beta へのデプロイのイメージのビルドで止まるため
       - name: Typecheck
-        if: github.event_name == 'pull_request'
         run: npm run typecheck --if-present
       - name: Lint
-        if: github.event_name == 'pull_request'
         run: npm run lint
       - name: Format
-        if: github.event_name == 'pull_request'
         run: npm run format:check
       - name: Build
-        if: github.event_name == 'pull_request'
         run: npm run build
-      # push でも確かめるのは、別々に通った 2 つの PR を続けてマージしたときの番号のぶつかりは、マージしたあとにしか分からないため
       - name: Check migrations
         env:
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
