@@ -279,6 +279,7 @@ function itemDetail(item: Item) {
         pass_percent: quiz.passPercent,
         show_answers: quiz.showAnswers === 1,
         look: quiz.look,
+        game: quiz.game,
       }
     }
     // 回答を返さないのは、匿名のアンケートの回答や、ほかの学生の回答まで読めてしまうため

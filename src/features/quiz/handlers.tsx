@@ -186,6 +186,7 @@ export function createQuizHandlers({ resolve }: QuizBackend) {
         item={item}
         pageUrl={page}
         room={roomKey(ctx)}
+        game={settings.game}
         questions={settings.questions.map(({ prompt, code }) => ({ prompt, code }))}
       />,
       { title: `投影用の画面 - ${item.title}` },

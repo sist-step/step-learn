@@ -24,7 +24,7 @@ description: "STEP Learn の見た目と UI の作り方（既存の UI 部品�
 | `components/motion.ts` | `MotionProps` / `motionAttrs` | 動く部品は `motion` / `speed` を受けて `motionAttrs` で要素に付ける |
 | `components/course.tsx` | `CourseCard` / `CourseIcon` / `CourseHeader` / `CourseLiveSync` / `ItemBar` / `ItemEditActions` / `LessonBadge` / `LessonJump` / `OutlineToggle` など | コース配下の画面は `CourseHeader` でタブを出す |
 | `features/code/components/code.tsx` | `CodeInput` / `CodeField` / `CodeWorkspace` と編集画面のカード | コードを受け取る欄は `TextAreaField` ではなく `CodeField` |
-| `features/quiz/components/quiz.tsx` | 小テストの編集欄・解答・結果 | |
+| `features/quiz/components/quiz.tsx` / `quiz-panel.tsx` | 小テストの編集欄・解答・結果 / アイテムの画面の小テスト（ゲームの種類ごとの画面は `features/quiz/games/<ゲーム>/views.tsx`） | |
 | `features/bundle/components/bundle.tsx` / `restriction.tsx` / `ai-panel.tsx` / `pdf.tsx` / `presentation.tsx` | ファイル自動配布・アクセス制限・AI のパネル・PDF・発表ファイル | |
 | `components/mascot.tsx` | `Mascot` / `MascotYard` / `WalkingMascot` | 飾りなので、伝える情報のない空きにだけ置く |
 | `components/media.tsx` | `VideoPlayer` / `ImageViewer` | 動画や、拡大して見せたい画像を出すときは `<video controls>` や生の `<img>` ではなくこれを使う |

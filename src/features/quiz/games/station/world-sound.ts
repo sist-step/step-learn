@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 
-import { getSetting, setSetting, type QuizSound } from '../../lib/settings'
+import { getSetting, setSetting, type QuizSound } from '../../../../lib/settings'
 
 // ゲームの効果音。音のファイルを持たずに、その場で波を作って鳴らす（WebAudio）。
 // ファイルにしないのは、短い音が 10 種類ほどあるだけで、読み込みを待つ間に鳴らせない音を作りたくないため

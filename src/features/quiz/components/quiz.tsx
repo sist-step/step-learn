@@ -19,7 +19,6 @@ import {
   isSameCell,
   lineAt,
   parseSteps,
-  quizStars,
   timeLimitLabel,
   type BlankPart,
   type OrderAsk,
@@ -31,7 +30,7 @@ import {
   type QuizScore,
   type QuizTakeQuestion,
 } from '../quiz'
-import { PLAY_EMOTES } from '../play'
+import { QUIZ_GAMES, QUIZ_GAME_INFO, type QuizGame } from '../games'
 import type { QuizAttemptView, QuizView } from '../quiz-store'
 import { Button, IconButton } from '../../../components/button'
 import { Card } from '../../../components/card'
@@ -40,7 +39,7 @@ import { FieldError, FormField, Input, SegmentedControl, SelectField, TextField,
 import { Icon, type IconName } from '../../../components/icons'
 import { Mascot } from '../../../components/mascot'
 import { useStyle } from '../../../components/style'
-import { Alert, Chip, EmptyState, formatDateTime, Stamp } from '../../../components/ui'
+import { Alert, Chip, formatDateTime, Stamp } from '../../../components/ui'
 
 const KIND_ICONS: Record<QuizKind, IconName> = {
   choice: 'listBullet',
@@ -587,9 +586,57 @@ export const QuizGradingCard = (props: GradingProps) => (
   </Card>
 )
 
-type LookProps = { look: QuizLook; multi: number; timeLimit: number; autoClose: number; ranking: number; teams: number }
+type LookProps = { look: QuizLook; game: QuizGame; multi: number; timeLimit: number; autoClose: number; ranking: number; teams: number }
 
-const LookInputs = ({ look, multi, timeLimit, autoClose, ranking, teams, legend }: LookProps & { legend: string }) => (
+/**
+ * ゲームの種類を選ぶ一覧。行にカーソルを合わせるか、キーボードで選ぶと、そのゲームの様子を映したチップを行のそばに出す（features/quiz/client.ts）。
+ * チップを popover にしているのは、編集画面の右の列がはみ出した分を切り取るので、列の外（左）に出せないため。
+ * チップの画像は、出すときに client.ts が読み込む（games/client.ts の GAME_PREVIEWS）
+ */
+const GamePicker = ({ value, idPrefix }: { value: QuizGame; idPrefix: string }) => (
+  <fieldset class="field">
+    <legend>ゲームの種類</legend>
+    <div class="quiz-games" role="radiogroup" aria-label="ゲームの種類" data-quiz-games>
+      {QUIZ_GAMES.map((game) => {
+        const info = QUIZ_GAME_INFO[game]
+        const tip = `${idPrefix}-game-${game}-tip`
+        return (
+          <>
+            <label class="quiz-game-option" data-quiz-game-option={game}>
+              <input type="radio" name="game" value={game} checked={game === value} aria-describedby={tip} />
+              <span class="quiz-game-option-text">
+                <span class="quiz-game-option-name">{info.label}</span>
+                <span class="quiz-game-option-summary">{info.summary}</span>
+              </span>
+            </label>
+            <div class="quiz-game-tip" id={tip} role="tooltip" popover="manual" data-quiz-game-tip={game}>
+              <img class="quiz-game-tip-preview" alt={`${info.label}のゲームの様子`} width={360} height={225} data-quiz-game-preview />
+              <p class="quiz-game-tip-name">{info.label}</p>
+              <p class="quiz-game-tip-text">{info.description}</p>
+              <p class="quiz-game-tip-modes">
+                <Chip icon="user">ひとりで</Chip>
+                {info.multi && <Chip icon="users">みんなで</Chip>}
+              </p>
+            </div>
+          </>
+        )
+      })}
+    </div>
+    <p class="field-hint">行にカーソルを合わせると、ゲームの様子を見られます。</p>
+  </fieldset>
+)
+
+const LookInputs = ({
+  look,
+  game,
+  multi,
+  timeLimit,
+  autoClose,
+  ranking,
+  teams,
+  legend,
+  idPrefix = 'f',
+}: LookProps & { legend: string; idPrefix?: string }) => (
   <>
     <fieldset class="field">
       <legend>{legend}</legend>
@@ -603,11 +650,11 @@ const LookInputs = ({ look, multi, timeLimit, autoClose, ranking, teams, legend 
         value={look}
       />
       <p class="field-hint">
-        ゲームは中学生向けの見た目です。3D
-        の宇宙ステーションで、問題ごとのゲートを端末で正解して開けながら進みます。点数は、問題ごとの最初の答えで数えます。記述のゲートは、答えを書けば開きます。3D
-        を描けない端末と、動きを減らす設定の端末には、問題を一覧で出します。
+        ゲームは中学生向けの見た目です。下で選んだゲームの中で、問題に 1
+        問ずつ正解しながら進みます。点数は、問題ごとの最初の答えで数えます。
       </p>
     </fieldset>
+    <GamePicker value={game} idPrefix={idPrefix} />
     <fieldset class="field">
       <legend>ゲームの遊び方</legend>
       <SegmentedControl
@@ -620,8 +667,8 @@ const LookInputs = ({ look, multi, timeLimit, autoClose, ranking, teams, legend 
         value={String(multi)}
       />
       <p class="field-hint">
-        「みんなで」は、クラスの全員が同じステーションに入り、先生の操作で一緒に進むマルチプレイです（ゲームの見た目のときだけ）。先生がこの小テストを開いて「スタート」を押すと
-        1 問目が始まり、制限時間になると全員の答えを採点して、結果を出してからゲートを開けます。正解でも不正解でも、全員が次へ進みます。
+        「みんなで」は、クラスの全員が同じゲームに入り、先生の操作で一緒に進むマルチプレイです（ゲームの見た目で、「みんなで」に対応したゲームのときだけ）。先生がこの小テストを開いて「スタート」を押すと
+        1 問目が始まり、制限時間になると全員の答えを採点して、結果を出してから次へ進めます。正解でも不正解でも、全員が次へ進みます。
       </p>
     </fieldset>
     <SelectField
@@ -666,7 +713,7 @@ const LookInputs = ({ look, multi, timeLimit, autoClose, ranking, teams, legend 
       name="teams"
       options={QUIZ_TEAM_COUNTS.map((value) => ({ value, label: value === '0' ? '分けない' : `${value} チーム` }))}
       value={String(teams)}
-      hint="入った順に、人数がそろうように分けます。宇宙服の色がチームの色になり、チームの得点は、メンバーの得点の平均です。"
+      hint="入った順に、人数がそろうように分けます。キャラクターの色がチームの色になり、チームの得点は、メンバーの得点の平均です。"
     />
   </>
 )
@@ -687,6 +734,7 @@ export const QuizLookCard = (props: LookProps) => (
 export const QuizFields = ({
   rows,
   look,
+  game,
   multi,
   timeLimit,
   autoClose,
@@ -704,7 +752,17 @@ export const QuizFields = ({
       <legend>採点</legend>
       <GradingInputs {...grading} />
     </fieldset>
-    <LookInputs look={look} multi={multi} timeLimit={timeLimit} autoClose={autoClose} ranking={ranking} teams={teams} legend="見た目" />
+    <LookInputs
+      look={look}
+      game={game}
+      multi={multi}
+      timeLimit={timeLimit}
+      autoClose={autoClose}
+      ranking={ranking}
+      teams={teams}
+      legend="見た目"
+      idPrefix={grading.idPrefix}
+    />
   </>
 )
 
@@ -862,7 +920,8 @@ function BlankSheet({ q, blank }: { q: Extract<QuizTakeQuestion, { kind: 'blank'
   )
 }
 
-function TakeBody({ q }: { q: QuizTakeQuestion }) {
+/** 問題 1 つの答えの欄。標準の見た目と、ゲームの見た目（games/<ゲーム>/views.tsx）で同じものを使う */
+export function TakeBody({ q }: { q: QuizTakeQuestion }) {
   const name = answerField(q)
   switch (q.kind) {
     case 'choice':
@@ -980,19 +1039,24 @@ const Question = ({
   q,
   status,
   look = 'plain',
+  stage = '問',
   children,
 }: {
   no: number
   q: QuizTakeQuestion
   status?: QuizReviewStatus
   look?: QuizLook
+  /** 問題 1 つの呼び名。ゲームの見た目では、ゲームごとの呼び名（games.ts の stage） */
+  stage?: string
   children: Child
 }) => {
   const icon = status && STATUS_ICONS[status]
   return (
     <li class={cx('quiz-q', status && `is-${status}`)} data-quiz-q={q.kind}>
       <div class="quiz-q-head">
-        <span class="quiz-q-num">{look === 'game' ? `ゲート ${no}` : `問 ${no}`}</span>
+        <span class="quiz-q-num">
+          {stage} {no}
+        </span>
         <span class="quiz-q-kind muted small">{QUIZ_KIND_LABELS[q.kind]}</span>
         {status && (
           <span class="quiz-mark">
@@ -1007,9 +1071,9 @@ const Question = ({
   )
 }
 
-const passCount = (total: number, passPercent: number) => Math.ceil((total * passPercent) / 100)
+export const passCount = (total: number, passPercent: number) => Math.ceil((total * passPercent) / 100)
 
-const TakeForm = ({ quiz, action }: { quiz: QuizView; action?: string }) => {
+export const PlainTake = ({ quiz, action }: { quiz: QuizView; action?: string }) => {
   const { questions, passPercent } = quiz
   const list = (
     <ol class="quiz-questions">
@@ -1303,6 +1367,7 @@ export const QuizReview = ({
   items,
   who = 'あなた',
   look = 'plain',
+  stage,
   grade,
 }: {
   items: QuizReviewItem[]
@@ -1310,6 +1375,8 @@ export const QuizReview = ({
   who?: string
   /** 教師が学生の受験を見る画面では、どの見た目の小テストでも標準のまま出す */
   look?: QuizLook
+  /** ゲームの見た目の結果で、問題 1 つの呼び名を、ゲームごとのものにする */
+  stage?: string
   /** 教師が記述を採点するときの送り先と、受験の ID */
   grade?: { action: string; attemptId: number }
 }) => {
@@ -1317,7 +1384,7 @@ export const QuizReview = ({
   return (
     <ol class="quiz-questions">
       {items.map((item, i) => (
-        <Question no={i + 1} q={item.question} status={item.status} look={look}>
+        <Question no={i + 1} q={item.question} status={item.status} look={look} stage={stage}>
           <ReviewBody item={item} who={who} />
           {item.status === 'none' && <p class="muted small">この問題は、受けたあとに足されました。</p>}
           {grade && item.question.kind === 'essay' && item.status !== 'none' && (
@@ -1354,7 +1421,7 @@ export const QuizScoreChip = ({ score, passed, pending = 0 }: { score: QuizScore
     </span>
   )
 
-const Result = ({ quiz, mine, latest }: { quiz: QuizView; mine: NonNullable<QuizView['mine']>; latest: QuizAttemptView }) => {
+export const PlainResult = ({ quiz, mine, latest }: { quiz: QuizView; mine: NonNullable<QuizView['mine']>; latest: QuizAttemptView }) => {
   const { score, passed, pending } = latest
   const full = mine.count >= MAX_QUIZ_ATTEMPTS
   const waiting = !passed && pending > 0
@@ -1389,366 +1456,5 @@ const Result = ({ quiz, mine, latest }: { quiz: QuizView; mine: NonNullable<Quiz
       {full && <Alert tone="info">受けられる回数の上限（{MAX_QUIZ_ATTEMPTS} 回）に達しました。</Alert>}
       <QuizReview items={latest.review} />
     </>
-  )
-}
-
-// ---------------------------------------------------------------- ゲームの見た目
-
-/**
- * ゲームの見た目の解答。3D の宇宙ステーションを歩き、ゲートごとの端末で 1 問ずつ答えを確かめ（data-qg-check）、正解するまでゲートを開けない（src/features/quiz/world-game.ts）。
- * 点数は最初の答えで、いちばん奥のメインコアでまとめて採点する。
- * 問題の欄（.qg-panel）は 1 問ずつ、横長の画面では 3D の端末の画面に映し、縦長の画面では画面の真ん中に重ねて出す。3D を描けない端末と、動きを減らす設定では、そのまま一覧で出す（quiz-game.css）。
- * マルチプレイ（quiz.play）では、進み具合をサーバーが持ち、教師の操作で全員が一緒に進む（src/features/quiz/play-client.ts）。答えは時間内に送り（data-qg-send）、採点は、しめきりのときにまとめて行う
- */
-const GameTake = ({ quiz, action }: { quiz: QuizView; action?: string }) => {
-  const { questions, passPercent, play } = quiz
-  const count = questions.length
-  const body = (
-    <>
-      {/* マルチプレイの進み具合。3D の枠の外に置くのは、3D を描けない端末（一覧で出す）でも、残り時間と教師のボタンを出すため */}
-      {play && (
-        <div class="qg-live">
-          <p class="qg-live-status">
-            <Icon name="users" size={16} />
-            <span data-qg-live-status role="status">
-              つないでいます…
-            </span>
-          </p>
-          <p class="qg-live-clock" data-qg-clock aria-label="残り時間" hidden />
-          <p class="qg-live-team" data-qg-team hidden />
-          <p class="qg-live-score" data-qg-score aria-label="得点" hidden />
-          {play.host && (
-            <>
-              <Button size="sm" variant="primary" data-qg-go hidden>
-                <span data-qg-go-label>スタート</span>
-                <kbd class="qg-help-keys">G</kbd>
-              </Button>
-              <IconButton icon="arrowPath" label="最初からやり直す" data-qg-reset />
-              {/* 別のタブで開くのは、教室のプロジェクターに映したまま、手元の画面で進めるため */}
-              <IconButton
-                icon="presentation"
-                label="投影用の画面を開く"
-                href={`${quiz.base}/board`}
-                target="_blank"
-                rel="noopener"
-                data-reload
-              />
-              <p class="qg-live-waiting" data-qg-waiting hidden />
-            </>
-          )}
-        </div>
-      )}
-      <div class="qg-world" data-qg-world="take">
-        <p class="qg-loading">ステーションを読み込んでいます…</p>
-        {/* ここから下は 3D のゲームの画面に重ねる部品。3D を描けたときだけ出す（quiz-game.css）。操作は src/features/quiz/world-game.ts */}
-        <div class="qg-start">
-          <p class="qg-start-eyebrow">STEP STATION</p>
-          <p class="qg-start-title">
-            {play ? 'みんなでゲートを開けて、メインコアを再起動しよう' : 'ゲートのロックを解除して、メインコアを再起動しよう'}
-          </p>
-          <Button size="lg" variant="primary" icon="play" data-qg-start>
-            {play ? 'ステーションに入る' : 'ゲームスタート'}
-          </Button>
-          <p class="qg-start-keys">
-            <span class="qg-help-keys">
-              <kbd>W</kbd>
-              <kbd>A</kbd>
-              <kbd>S</kbd>
-              <kbd>D</kbd> で歩く・<kbd>Space</kbd> でジャンプ・マウスで見まわす・端末の前で <kbd>E</kbd> か<kbd>クリック</kbd>・
-              <kbd>Esc</kbd> でメニュー・<kbd>M</kbd> で音
-              {play && (
-                <>
-                  ・<kbd>1</kbd>〜<kbd>4</kbd> でリアクション
-                </>
-              )}
-            </span>
-            <span class="qg-help-touch">
-              左下のスティックで歩いて、画面をなぞって見まわそう。「ジャンプ」で跳べるよ。端末の前で「つかう」を押すと、問題がひらくよ
-            </span>
-          </p>
-          <p class="qg-start-keys">
-            {!play
-              ? '端末の問題に正解すると、ゲートがひらくよ（点数になるのは、さいしょの答え）'
-              : play.host
-                ? `みんなが入ったら「スタート」（G キー）で 1 問目を始めます。${timeLimitLabel(play.timeLimit)}たつか「しめきる」を押すと、全員の答えを採点して、ゲートが開きます。`
-                : `先生がスタートすると、問題が始まるよ。1 問 ${timeLimitLabel(play.timeLimit)}。時間になるまでは、答えを送り直せるよ`}
-          </p>
-        </div>
-        <div class="qg-hud">
-          <Button size="sm" icon="x" data-qg-exit>
-            やめる
-          </Button>
-          <p class="qg-world-score" title="解除したゲート">
-            <Icon name="lockOpen" size={16} />
-            <span class="sr-only">解除したゲート</span>
-            <span data-qg-opened>0</span> / {count}
-          </p>
-          <Button size="sm" icon="terminal" data-qg-note>
-            端末
-            <kbd class="qg-help-keys">N</kbd>
-          </Button>
-        </div>
-        {/* 左上のボタンの列に入れないのは、真ん中の案内と重なるため。地図のそばに置く */}
-        <p class="qg-world-score qg-gems" title="見つけたクリスタル" data-qg-gems hidden>
-          <Icon name="sparkles" size={16} />
-          <span class="sr-only">見つけたクリスタル</span>
-          <span data-qg-gem-count>0</span> / <span data-qg-gem-total>0</span>
-        </p>
-        <Button size="sm" icon="volume" class="qg-sound" data-qg-sound>
-          <span data-qg-sound-label>音</span>
-          <kbd class="qg-help-keys">M</kbd>
-        </Button>
-        <p class="qg-quest" data-qg-quest aria-live="polite" />
-        {/* これまでに歩いた区画の地図。向いているほうが上（src/features/quiz/world-game.ts が描く） */}
-        <canvas class="qg-map" data-qg-map aria-hidden="true" />
-        {/* 端末に手が届くときに、何を押せばよいか */}
-        <p class="qg-act" data-qg-act aria-hidden="true" hidden>
-          <kbd>E</kbd>
-          <span data-qg-act-label />
-        </p>
-        <span class="qg-aim" aria-hidden="true" />
-        {/* Esc などでマウスが外れたときのメニュー。マウスを閉じ込めている間は「やめる」を押せないので、ここにも置く */}
-        <div class="qg-pause">
-          <p class="qg-pause-title">一時停止中</p>
-          <Button size="lg" variant="primary" icon="play" data-qg-resume>
-            つづける
-          </Button>
-          <Button size="lg" icon="volume" data-qg-sound>
-            <span data-qg-sound-label>音</span>
-          </Button>
-          <Button size="lg" icon="x" data-qg-exit>
-            やめる
-          </Button>
-        </div>
-        {/* リアクション。ほかの人には、頭の上にスタンプが出る。マウスを固定している間は押せないので、キー（1〜4）でも送れる */}
-        {play && (
-          <div class="qg-emotes" role="group" aria-label="リアクション">
-            {PLAY_EMOTES.map((emote, n) => (
-              <button type="button" class="qg-emote" data-qg-emote={n} aria-label={`${emote} を送る`}>
-                {emote}
-              </button>
-            ))}
-          </div>
-        )}
-        <div class="qg-pad">
-          <div class="qg-stick" data-qg-stick>
-            <span class="qg-stick-knob" />
-          </div>
-          <button type="button" class="qg-pad-btn" data-qg-use hidden>
-            つかう
-          </button>
-          <button type="button" class="qg-pad-jump" data-qg-jump>
-            ジャンプ
-          </button>
-        </div>
-      </div>
-      {/* 問題を 1 つの枠で包むのは、3D のゲームでは、この枠を端末の画面として重ねて開け閉めするため（src/features/quiz/world-game.ts） */}
-      <div class="qg-panel" tabindex={-1}>
-        <div class="qg-panel-head">
-          <span class="qg-panel-led" aria-hidden="true" />
-          <p class="qg-panel-title" data-qg-title>
-            ロック端末
-          </p>
-        </div>
-        <ol class="qg-stages">
-          {questions.map((q, i) => (
-            <li class="quiz-q qg-stage" data-quiz-q={q.kind} data-quiz-id={q.id} data-qg-stage>
-              <div class="quiz-q-head">
-                <span class="quiz-q-num">ゲート {i + 1}</span>
-                <span class="quiz-q-kind muted small">{QUIZ_KIND_LABELS[q.kind]}</span>
-              </div>
-              <p class="quiz-prompt">{q.prompt}</p>
-              <TakeBody q={q} />
-            </li>
-          ))}
-          {/* 採点のボタンを最後の問題に置かないのは、「メインコアに着いたら採点」という区切りにするため */}
-          <li class="quiz-q qg-stage qg-goal-stage" data-qg-stage data-qg-goal>
-            <div class="quiz-q-head">
-              <span class="quiz-q-num">メインコア</span>
-            </div>
-            <p class="qg-hint">
-              {play
-                ? 'ここまでおつかれさま！ 先生が結果を出すのを待とう。'
-                : action
-                  ? 'ここまでおつかれさま！ こたえあわせをして、メインコアを再起動しよう。'
-                  : '学生には、ここに「こたえあわせ」のボタンが出ます。'}
-            </p>
-            <p class="qg-goal-count">
-              解除したゲート <strong data-qg-opened>0</strong> / {count}
-            </p>
-            {action && (
-              <Button type="submit" size="lg" variant="success" icon="check" data-qg-submit>
-                こたえあわせ
-              </Button>
-            )}
-          </li>
-        </ol>
-        {/* まちがえたあとに正解したときの解説（client.ts の qgCheck）と、マルチプレイの採点の結果（play-client.ts）。問題の欄の外に置かないのは、解説も端末の画面に映して、ゲームの中で読ませるため */}
-        <div class="qg-explain" data-qg-explain role="dialog" aria-modal="true" aria-labelledby="qg-explain-title" hidden>
-          <div class="qg-explain-card">
-            <p class="qg-explain-badge">
-              <Icon name="check" size={16} />
-              <span data-qg-explain-badge>正解！</span>
-            </p>
-            {play && (
-              <>
-                <p class="qg-explain-tally" data-qg-explain-tally hidden />
-                <p class="qg-explain-gain" data-qg-explain-gain hidden />
-                <div class="qg-chart" data-qg-explain-chart hidden />
-                <ol class="qg-ranks" data-qg-explain-teams aria-label="チームの得点" hidden />
-                <ol class="qg-ranks" data-qg-explain-top aria-label="順位" hidden />
-              </>
-            )}
-            <h2 class="qg-explain-title" id="qg-explain-title">
-              解説
-            </h2>
-            <p class="qg-explain-text" data-qg-explain-text />
-            <Button size="lg" variant="primary" icon="play" data-qg-explain-close>
-              つづける
-            </Button>
-          </div>
-        </div>
-        <p class="qg-panel-msg" data-qg-msg role="status" />
-        <div class="qg-panel-foot">
-          <Button size="lg" data-qg-close>
-            とじる
-            <kbd class="qg-help-keys">Esc</kbd>
-          </Button>
-          {/* マルチプレイの教師に出さないのは、進行役で、答えを送らないため */}
-          {!play?.host && (
-            <Button size="lg" variant="primary" icon={play ? 'check' : 'lockOpen'} data-qg-answer>
-              {play ? 'こたえを送る' : 'ロックを解除する'}
-            </Button>
-          )}
-        </div>
-      </div>
-    </>
-  )
-  // マルチプレイの枠に付ける目印。部屋・操作の送り先・結果を出したあとに移る画面（src/features/quiz/play-client.ts と client.ts の qgSend が読む）
-  const live = play && {
-    'data-qg-multi': true,
-    'data-qg-room': play.room,
-    'data-qg-play': quiz.base,
-    'data-qg-send': `${quiz.base}/answer`,
-    'data-qg-item': quiz.itemUrl,
-    'data-qg-host': play.host || undefined,
-  }
-  return (
-    <>
-      <p class="qg-lead">
-        全 {count} ゲート。{passCount(count, passPercent)} 問以上の正解でクリア！
-        {play && `みんなで一緒に進むよ（1 問 ${timeLimitLabel(play.timeLimit)}）。`}
-        {questions.some((q) => q.kind === 'essay') && '記述の問題は、先生が採点します。'}
-      </p>
-      {action ? (
-        <form
-          method="post"
-          action={action}
-          class="quiz-form"
-          data-quiz-form
-          data-quiz-game
-          data-qg-check={`${quiz.base}/check`}
-          data-loading-form
-        >
-          {body}
-        </form>
-      ) : (
-        <div class="quiz-form" data-quiz-game data-qg-check={`${quiz.base}/check`} {...live}>
-          {body}
-        </div>
-      )}
-    </>
-  )
-}
-
-const GameResult = ({ quiz, mine, latest }: { quiz: QuizView; mine: NonNullable<QuizView['mine']>; latest: QuizAttemptView }) => {
-  const { score, passed, pending } = latest
-  const stars = quizStars(score, passed)
-  // マルチプレイで上限を数えないのは、教師が始めた回に、上限に達した学生だけが入れなくなるため
-  const full = !quiz.play && mine.count >= MAX_QUIZ_ATTEMPTS
-  const need = passCount(score.total, quiz.passPercent) - score.correct
-  const waiting = !passed && pending > 0
-  return (
-    <>
-      <div class={cx('qg-result', passed && 'is-clear')}>
-        {/* メインコアの前に星を並べた 3D（src/features/quiz/world.ts）。星の数は、下の文字でも伝える */}
-        <div class="qg-world" data-qg-world="result" data-stars={stars} data-passed={passed || undefined} />
-        <p class="qg-result-title">
-          {stars === 3 ? 'パーフェクト！' : passed ? 'ミッションクリア！' : waiting ? '先生の採点を待っているよ' : 'あとすこし！'}
-        </p>
-        <p class="qg-result-stars">
-          星 <strong>{stars}</strong> / 3
-        </p>
-        <p class="qg-result-score">
-          <strong>{score.correct}</strong> / {score.total} 問正解
-        </p>
-        <p class="muted small">
-          {formatDateTime(latest.createdAt)} · {mine.count} 回目のチャレンジ
-          {mine.count > 1 && mine.best && ` · これまでの最高 ${mine.best.correct} / ${mine.best.total}`}
-          {waiting && ` · ${pending} 問は先生が採点するよ`}
-          {!passed && !waiting && need > 0 && ` · あと ${need} 問でクリア`}
-        </p>
-        {!full && (
-          <Button href={`${quiz.itemUrl}?retake=1`} size="lg" icon="arrowPath" variant={passed || waiting ? 'default' : 'primary'}>
-            {quiz.play ? 'もう一度ステーションに入る' : 'もう一度チャレンジ'}
-          </Button>
-        )}
-      </div>
-      {full && <Alert tone="info">受けられる回数の上限（{MAX_QUIZ_ATTEMPTS} 回）に達しました。</Alert>}
-      <h2 class="qg-review-title">ふりかえり</h2>
-      <QuizReview items={latest.review} look="game" />
-    </>
-  )
-}
-
-/**
- * アイテムの画面の小テスト。学生には解答の画面か、いちばん新しい受験の結果を出す。
- * 教師には学生と同じ問題を、採点のボタンなしで出す。editHref は教師にだけ渡す編集画面
- */
-export const QuizPanel = ({ quiz, editHref }: { quiz: QuizView; editHref?: string }) => {
-  const { mine } = quiz
-  const game = quiz.look === 'game'
-  useStyle('/src/components/form.css', '/src/features/quiz/components/quiz.css')
-  if (game) useStyle('/src/features/quiz/components/quiz-game.css')
-  const Take = game ? GameTake : TakeForm
-  const Shown = game ? GameResult : Result
-  if (quiz.questions.length === 0)
-    return (
-      <EmptyState
-        icon="clipboardCheck"
-        title="問題はまだありません"
-        text={editHref ? '編集画面で問題を作ると、学生が受けられるようになります。' : '問題が用意されるまでお待ちください。'}
-        action={
-          editHref && (
-            <Button href={editHref} variant="primary" icon="pencil">
-              問題を作る
-            </Button>
-          )
-        }
-      />
-    )
-  return (
-    <section class={cx('quiz', game && 'quiz-game')} aria-label="小テスト">
-      {!mine && (
-        <div class="quiz-teacher">
-          <p class="muted small">
-            {quiz.play
-              ? 'みんなで遊ぶ小テストです。ステーションに入って「スタート」を押すと、入っている全員の 1 問目が始まります。正解は編集画面で確かめられます。'
-              : '学生に見える問題を表示しています。採点のボタンは学生にだけ出ます。正解は編集画面で確かめられます。'}
-          </p>
-          {editHref && (
-            <Button href={`${quiz.base}/results`} size="sm" icon="academicCap">
-              受験結果
-            </Button>
-          )}
-        </div>
-      )}
-      {mine?.latest && !mine.retake ? (
-        <Shown quiz={quiz} mine={mine} latest={mine.latest} />
-      ) : (
-        // マルチプレイに採点の送り先を渡さないのは、採点を、教師が結果を出すときに全員まとめて行うため
-        <Take quiz={quiz} action={mine && !quiz.play && mine.count < MAX_QUIZ_ATTEMPTS ? `${quiz.base}/submit` : undefined} />
-      )}
-    </section>
   )
 }

@@ -1,5 +1,7 @@
 // サーバーの handlers と client.ts（lib/forms.ts 経由）の両方が読み込むので、DB や Node の API を使うモジュールを import しない
 
+import { DEFAULT_QUIZ_GAME, QUIZ_GAME_INFO, isQuizGame, type QuizGame } from './games'
+
 /** 小テストのアイテムの種類の名前（Moodle モードでは extra_items.type） */
 export const QUIZ_KIND = 'quiz'
 
@@ -56,7 +58,7 @@ type BlankLayout = (typeof BLANK_LAYOUTS)[number]
 const BLANK_FILLS = ['type', 'pick'] as const
 type BlankFill = (typeof BLANK_FILLS)[number]
 
-/** 学生に出す画面の見た目。game は中学生向けで、3D の宇宙ステーションのゲートを 1 問ずつ正解して開けながら進み、点数は問題ごとの最初の答えで数える */
+/** 学生に出す画面の見た目。game は中学生向けで、問題を 1 問ずつ正解しながら進むゲーム（種類は games.ts の QUIZ_GAMES）にし、点数は問題ごとの最初の答えで数える */
 export const QUIZ_LOOKS = ['plain', 'game'] as const
 
 export type QuizLook = (typeof QUIZ_LOOKS)[number]
@@ -778,6 +780,8 @@ export type QuizSettings = {
   /** 採点のあとに、不正解だった問題の正解と解説も見せるか（0 / 1） */
   showAnswers: number
   look: QuizLook
+  /** ゲームの見た目のときに出すゲーム。標準の見た目でも、選んだものを残しておく */
+  game: QuizGame
   /** ゲームの見た目を、クラスの全員で同じ進み具合で遊ぶ（0 / 1）。進めるのは教師（features/quiz/play-server.ts） */
   multi: number
   /** マルチプレイの、1 問の制限時間（秒） */
@@ -795,6 +799,7 @@ export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
   passPercent: DEFAULT_PASS_PERCENT,
   showAnswers: 1,
   look: 'plain',
+  game: DEFAULT_QUIZ_GAME,
   multi: 0,
   timeLimit: DEFAULT_TIME_LIMIT,
   autoClose: 0,
@@ -802,8 +807,9 @@ export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
   teams: 0,
 }
 
-/** マルチプレイで出す小テストか。標準の見た目では、設定が残っていても 1 人ずつ受ける */
-export const isMultiQuiz = (settings: Pick<QuizSettings, 'look' | 'multi'>) => settings.look === 'game' && settings.multi === 1
+/** マルチプレイで出す小テストか。標準の見た目と、みんなで遊べないゲームでは、設定が残っていても 1 人ずつ受ける */
+export const isMultiQuiz = (settings: Pick<QuizSettings, 'look' | 'game' | 'multi'>) =>
+  settings.look === 'game' && settings.multi === 1 && QUIZ_GAME_INFO[settings.game].multi
 
 /** Moodle モードの extra_items の data（extra-kinds.tsx の quiz の toData が作る）を、小テストの設定として読む */
 export const quizSettingsOf = (data: Record<string, unknown>): QuizSettings => ({
@@ -811,6 +817,7 @@ export const quizSettingsOf = (data: Record<string, unknown>): QuizSettings => (
   passPercent: typeof data.passPercent === 'number' ? data.passPercent : DEFAULT_PASS_PERCENT,
   showAnswers: data.showAnswers === 0 ? 0 : 1,
   look: isQuizLook(data.look) ? data.look : 'plain',
+  game: isQuizGame(data.game) ? data.game : DEFAULT_QUIZ_GAME,
   multi: data.multi === 1 ? 1 : 0,
   timeLimit: typeof data.timeLimit === 'number' ? data.timeLimit : DEFAULT_TIME_LIMIT,
   autoClose: data.autoClose === 1 ? 1 : 0,

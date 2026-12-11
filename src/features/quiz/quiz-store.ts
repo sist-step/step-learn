@@ -1,4 +1,5 @@
 // 通常モードと Moodle モードの両方が読み込むので、DB を開くモジュールを import しない
+import type { QuizGame } from './games'
 import { playRoomKey, type PlayRoom } from './play'
 import {
   bestScore,
@@ -55,6 +56,7 @@ export type QuizView = {
   questions: QuizTakeQuestion[]
   passPercent: number
   look: QuizLook
+  game: QuizGame
   /** マルチプレイで出すときの、部屋（features/quiz/play.ts の playRoomKey）・1 問の制限時間（秒）・見ている人が進行役（教師）か。1 人ずつ受けるなら null */
   play: { room: string; timeLimit: number; host: boolean } | null
   /** 見ている学生の受験。学生でなければ null */
@@ -81,7 +83,7 @@ export function quizViewOf(
     retake,
   }: { itemUrl: string; room: PlayRoom; userId: number; student: boolean; host: boolean; retake: boolean },
 ): QuizView {
-  const { questions, passPercent, showAnswers, look } = settings
+  const { questions, passPercent, showAnswers, look, game } = settings
   const view = {
     base: `${itemUrl}/quiz`,
     itemUrl,
@@ -89,6 +91,7 @@ export function quizViewOf(
     questions: takeQuestions(questions, `${userId}:${itemUrl}`),
     passPercent,
     look,
+    game,
     play: isMultiQuiz(settings) ? { room: playRoomKey(room), timeLimit: settings.timeLimit, host } : null,
   }
   if (!student) return { ...view, mine: null }

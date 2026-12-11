@@ -46,7 +46,8 @@ import { Card, LinkCard } from '../../components/card'
 import { PdfBar, PdfStage } from '../../components/pdf'
 import { ImageViewer, VideoPlayer } from '../../components/media'
 import { PresentationBar, PresentationEditNote, PresentationStage, type PresentationSummary } from '../presentation/components/presentation'
-import { QuizEditor, QuizGradingCard, QuizLookCard, QuizPanel } from '../quiz/components/quiz'
+import { QuizEditor, QuizGradingCard, QuizLookCard } from '../quiz/components/quiz'
+import { QuizPanel } from '../quiz/components/quiz-panel'
 import { CollabPanel, CollabSettingsCard } from '../collab/components/collab'
 import { PublicationPanel, PublicationSettingsCard } from '../publication/components/publication'
 import { FolderFilesCard, FolderPanel, FolderSettingsCard } from '../folder/components/folder'
@@ -64,6 +65,7 @@ import { presentationBase } from '../presentation/presentation'
 import { publicationBase, type PublicationSettings, type PublicationView } from '../publication/publication'
 import { DEFAULT_FOLDER_SETTINGS, folderBase, type FolderSettings, type FolderView } from '../folder/folder'
 import { fileOpening } from '../../lib/preview'
+import { DEFAULT_QUIZ_GAME, type QuizGame } from '../quiz/games'
 import { DEFAULT_TIME_LIMIT, quizFormRows, type QuizFormRow, type QuizLook, type QuizSettings } from '../quiz/quiz'
 import type { QuizView } from '../quiz/quiz-store'
 import { SurveyEditor, SurveyPanel, SurveySettingsCard } from '../survey/components/survey'
@@ -98,6 +100,7 @@ export type ItemInput = {
   passPercent: string
   showAnswers: number
   look: QuizLook
+  game: QuizGame
   multi: number
   timeLimit: number
   autoClose: number
@@ -227,6 +230,7 @@ export const ItemEditPage = ({
     passPercent: quiz ? String(quiz.passPercent) : '',
     showAnswers: quiz?.showAnswers ?? 1,
     look: quiz?.look ?? 'plain',
+    game: quiz?.game ?? DEFAULT_QUIZ_GAME,
     multi: quiz?.multi ?? 0,
     timeLimit: quiz?.timeLimit ?? DEFAULT_TIME_LIMIT,
     autoClose: quiz?.autoClose ?? 0,
@@ -359,6 +363,7 @@ export const ItemEditPage = ({
             {quiz && (
               <QuizLookCard
                 look={v.look}
+                game={v.game}
                 multi={v.multi}
                 timeLimit={v.timeLimit}
                 autoClose={v.autoClose}

@@ -65,6 +65,7 @@ import { presentationStore } from '../presentation/presentation-items'
 import { getPublicationSettings, publicationViewOf, savePublicationSettings } from '../publication/publication-items'
 import { folderViewOf, saveFolderSettings } from '../folder/folder-items'
 import { HTML_PAGE_CSP, fileOpening } from '../../lib/preview'
+import { DEFAULT_QUIZ_GAME, isQuizGame } from '../quiz/games'
 import {
   DEFAULT_PASS_PERCENT,
   DEFAULT_TIME_LIMIT,
@@ -338,6 +339,11 @@ function quizLookField(form: Form) {
   return isQuizLook(look) ? look : 'plain'
 }
 
+function quizGameField(form: Form) {
+  const game = field(form, 'game', 20)
+  return isQuizGame(game) ? game : DEFAULT_QUIZ_GAME
+}
+
 function quizTimeLimitField(form: Form) {
   const limit = field(form, 'time_limit', 4)
   return isQuizTimeLimit(limit) ? Number(limit) : DEFAULT_TIME_LIMIT
@@ -384,6 +390,7 @@ function readItemInput(form: Form): ItemInput {
     passPercent: field(form, 'pass_percent', 5),
     showAnswers: field(form, 'show_answers', 1) === '0' ? 0 : 1,
     look: quizLookField(form),
+    game: quizGameField(form),
     multi: field(form, 'multi', 1) === '1' ? 1 : 0,
     timeLimit: quizTimeLimitField(form),
     autoClose: field(form, 'auto_close', 1) === '1' ? 1 : 0,
@@ -614,6 +621,7 @@ export async function updateItem(c: Context<AppEnv>) {
       passPercent: input.pass_percent ?? DEFAULT_PASS_PERCENT,
       showAnswers: input.show_answers,
       look: input.look,
+      game: input.game,
       multi: input.multi,
       timeLimit: input.time_limit,
       autoClose: input.auto_close,

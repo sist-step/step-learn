@@ -3,7 +3,9 @@
 
 import { MAX_QUIZ_INDENT, MAX_QUIZ_STEPS, QUIZ_KEY_SLOT, lineAt, parseSteps, withIndent, type QuizKind } from './quiz'
 import { toast } from '../../client/core'
-import { $$ } from '../../client/dom'
+import { $$, reducedMotion } from '../../client/dom'
+import { isQuizGame } from './games'
+import { GAME_PREVIEWS } from './games/client'
 
 // --- 小テストの問題の編集（features/quiz/components/quiz.tsx の QuizEditor）
 // 入力の検証より前に置くのは、検証が読む questions を、送信と入力のたびに先に組み立て直すため
@@ -159,7 +161,73 @@ document.addEventListener('change', qzOnEdit, true)
 
 document.addEventListener('submit', (e) => $$<HTMLElement>('[data-qz]', e.target as HTMLFormElement).forEach(qzSync), true)
 
-// --- 小テストを受ける（features/quiz/components/quiz.tsx の QuizPanel）
+// --- 小テストのゲームの種類を選ぶ一覧（features/quiz/components/quiz.tsx の GamePicker）: 行にカーソルを合わせるか、キーボードで選ぶと、ゲームの様子のチップを行のそばに出す
+const TIP_GAP = 8
+const TIP_MARGIN = 12
+
+function hideGameTips(root: ParentNode = document) {
+  for (const tip of $$<HTMLElement>('[data-quiz-game-tip]:popover-open', root)) tip.hidePopover()
+}
+
+function showGameTip(row: HTMLElement) {
+  const picker = row.closest<HTMLElement>('[data-quiz-games]')
+  const game = row.dataset.quizGameOption
+  const tip = picker && $$<HTMLElement>('[data-quiz-game-tip]', picker).find((other) => other.dataset.quizGameTip === game)
+  if (!picker || !tip || !isQuizGame(game) || tip.matches(':popover-open')) return
+  hideGameTips()
+  const preview = tip.querySelector<HTMLImageElement>('[data-quiz-game-preview]')
+  // サーバーが src を書かないのは、チップを出さない人にまで、ゲームの数だけ画像を読み込ませることになるため
+  if (preview && !preview.getAttribute('src')) preview.src = GAME_PREVIEWS[game][reducedMotion() ? 'still' : 'moving']
+  tip.showPopover()
+  const box = picker.getBoundingClientRect()
+  const at = row.getBoundingClientRect()
+  const { offsetWidth: width, offsetHeight: height } = tip
+  // 一覧の左に空きがあれば（編集画面の右の列）、左に出す。いつも上下に出さないのは、設定の続きの欄を隠してしまうため
+  const side = box.left - TIP_GAP - width >= TIP_MARGIN
+  // 上にも下にも収まらなければ、広いほうに出して、画面からはみ出さないように寄せる（行に少し重なるが、画像が切れるよりよい）
+  const fits = { below: at.bottom + TIP_GAP + height <= innerHeight - TIP_MARGIN, above: at.top - TIP_GAP - height >= TIP_MARGIN }
+  const below = fits.below || (!fits.above && innerHeight - at.bottom >= at.top)
+  const wanted = side ? at.top + (at.height - height) / 2 : below ? at.bottom + TIP_GAP : at.top - TIP_GAP - height
+  tip.style.top = `${Math.max(TIP_MARGIN, Math.min(wanted, innerHeight - height - TIP_MARGIN))}px`
+  tip.style.left = `${side ? box.left - TIP_GAP - width : Math.max(TIP_MARGIN, Math.min(box.left, innerWidth - width - TIP_MARGIN))}px`
+  tip.dataset.side = side ? 'left' : below ? 'below' : 'above'
+}
+
+document.addEventListener('pointerover', (e) => {
+  if (e.pointerType !== 'mouse') return
+  const row = (e.target as Element).closest<HTMLElement>('[data-quiz-game-option]')
+  if (row) showGameTip(row)
+})
+document.addEventListener('pointerout', (e) => {
+  // 指の pointerout で消さないのは、指を離したときにも出て、押して出したチップがすぐ消えるため
+  if (e.pointerType !== 'mouse') return
+  const row = (e.target as Element).closest<HTMLElement>('[data-quiz-game-option]')
+  const picker = row?.closest<HTMLElement>('[data-quiz-games]')
+  // フォーカスのある行で消さないのは、キーボードで出したチップが、カーソルが通りすぎただけで消えるため
+  if (picker && !row!.contains(e.relatedTarget as Node | null) && !row!.querySelector(':focus-visible')) hideGameTips(picker)
+})
+document.addEventListener('focusin', (e) => {
+  const row = (e.target as Element).closest<HTMLElement>('[data-quiz-game-option]')
+  if (row?.querySelector(':focus-visible')) showGameTip(row)
+})
+document.addEventListener('focusout', (e) => {
+  const picker = (e.target as Element).closest<HTMLElement>('[data-quiz-games]')
+  if (picker) hideGameTips(picker)
+})
+// 指の操作を focusin に任せないのは、押してもラジオボタンにフォーカスが移らないブラウザがあるため。ほかの場所を押したら消す
+document.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse') return
+  const row = (e.target as Element).closest<HTMLElement>('[data-quiz-game-option]')
+  if (row) showGameTip(row)
+  else hideGameTips()
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') hideGameTips()
+})
+// 行についていかせずに消すのは、カーソルを合わせている間だけ出すもので、スクロールすれば行がカーソルから外れるため
+addEventListener('scroll', () => hideGameTips(), { capture: true, passive: true })
+
+// --- 小テストを受ける（features/quiz/components/quiz-panel.tsx の QuizPanel）
 function quizMoveLine(line: HTMLElement, before: Element | null) {
   if (before === line || line.nextElementSibling === before) return false
   line.parentElement!.insertBefore(line, before)
@@ -319,13 +387,13 @@ document.addEventListener(
 
 document.addEventListener('input', (e) => (e.target as Element).closest('[data-quiz-q].is-missing')?.classList.remove('is-missing'))
 
-// --- 小テストのゲームの見た目（features/quiz/components/quiz.tsx の GameTake）: 3D の端末で開いている問題の答えを確かめる
+// --- 小テストのゲームの見た目（features/quiz/games/<ゲーム>/views.tsx）: ゲームの中で開いている問題の答えを確かめる
 document.addEventListener('click', (e) => {
   const target = e.target as Element
   const game = target.closest<HTMLElement>('[data-quiz-game]')
   if (!game) return
   const multi = game.hasAttribute('data-qg-multi')
-  // 端末で開いている問題。ほかの問題は src/features/quiz/world-game.ts が隠している。マルチプレイでは、出ている問題（play-client.ts が data-qg-live を付ける）
+  // 端末で開いている問題。ほかの問題は src/features/quiz/games/station/world-game.ts が隠している。マルチプレイでは、出ている問題（play-client.ts が data-qg-live を付ける）
   const stage = $$<HTMLElement>('[data-qg-stage]', game).find((other) => (multi ? other.hasAttribute('data-qg-live') : !other.hidden))
   if (target.closest('[data-qg-answer]') && stage?.dataset.quizQ) void (multi ? qgSend(game, stage) : qgCheck(game, stage))
   else if (target.closest('[data-qg-explain-close]')) qgExplain(game, null)
@@ -338,7 +406,7 @@ const qgEntries = (stage: HTMLElement) =>
     .map((el): [string, string] => [el.name, el.value])
 
 /**
- * 3D のゲームの「ロックを解除する」: サーバーで答えを確かめ、正解ならステージにゲートを開ける印（data-qg-passed）を付ける（src/features/quiz/world-game.ts が見てゲートを開く）。
+ * 3D のゲームの「ロックを解除する」: サーバーで答えを確かめ、正解ならステージにゲートを開ける印（data-qg-passed）を付ける（src/features/quiz/games/station/world-game.ts が見てゲートを開く）。
  * 最初に確かめた答えはサーバーが覚え、メインコアの採点に使う（features/quiz/handlers.tsx の check）。まちがえたあとに正解したら、解説を出す
  */
 async function qgCheck(game: HTMLElement, stage: HTMLElement) {
@@ -415,7 +483,7 @@ async function qgSend(game: HTMLElement, stage: HTMLElement) {
   game.querySelector<HTMLElement>('[data-qg-close]')?.click()
 }
 
-/** 解説を開く（text が null なら閉じる）。開いている間は src/features/quiz/world-game.ts がマウスを放す */
+/** 解説を開く（text が null なら閉じる）。開いている間は src/features/quiz/games/station/world-game.ts がマウスを放す */
 function qgExplain(game: HTMLElement, text: string | null) {
   const box = game.querySelector<HTMLElement>('[data-qg-explain]')
   if (!box) return

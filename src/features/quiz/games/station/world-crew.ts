@@ -20,8 +20,8 @@ import {
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { PLAY_EMOTES, PLAY_TEAMS } from './play'
-import type { Mate } from './play-link'
+import { PLAY_EMOTES, PLAY_TEAMS } from '../../play'
+import type { Mate } from '../../play-link'
 import { HOP } from './world-layout'
 import { sheet, textureOf } from './world-textures'
 

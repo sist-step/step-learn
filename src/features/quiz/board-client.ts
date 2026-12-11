@@ -2,6 +2,7 @@
 
 import { io, type Socket } from 'socket.io-client'
 import { $$ } from '../../client/dom'
+import { stageNameOf } from './games'
 import {
   PLAY_SOCKET_PATH,
   type PlayBreakdown,
@@ -27,6 +28,7 @@ const boards = new Set<Board>()
 function create(root: HTMLElement): Board | null {
   const room = root.dataset.qbRoom
   if (!room) return null
+  const stageName = stageNameOf(root.dataset.qbGame)
   const el = (name: string) => root.querySelector<HTMLElement>(`[data-qb-${name}]`)
   const prompts = $$<HTMLElement>('[data-qb-prompt]', root)
   const status = el('status')
@@ -67,7 +69,7 @@ function create(root: HTMLElement): Board | null {
     if (status) status.textContent = STATUS[phase]
     if (gate) {
       gate.hidden = phase === 'lobby'
-      gate.textContent = `ゲート ${n + 1} / ${prompts.length}`
+      gate.textContent = `${stageName} ${n + 1} / ${prompts.length}`
     }
     if (lobby) lobby.hidden = phase !== 'lobby'
     if (playersLabel) playersLabel.textContent = String(players)

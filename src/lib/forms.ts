@@ -22,6 +22,7 @@ import { dateInputToUnix, dateTimeInputToUnix, isDateInput, isDateTimeInput } fr
 import { checkPassword } from './password'
 import { isMediaFile, isOpenableFile } from './preview'
 import { PUBLICATION_STATUSES } from '../features/publication/publication'
+import { DEFAULT_QUIZ_GAME, QUIZ_GAMES } from '../features/quiz/games'
 import { PLAY_OPS } from '../features/quiz/play'
 import { DEFAULT_TIME_LIMIT, QUIZ_LOOKS, QUIZ_TEAM_COUNTS, QUIZ_TIME_LIMITS, readQuizForm } from '../features/quiz/quiz'
 import { readRestrictionForm } from './restriction'
@@ -398,6 +399,7 @@ const itemEdit = z
     pass_percent: z.optional(percent('合格にする正解の割合', 1)),
     show_answers: flag(),
     look: choice(QUIZ_LOOKS, 'plain'),
+    game: choice(QUIZ_GAMES, DEFAULT_QUIZ_GAME),
     multi: flag(),
     time_limit: timeLimit(),
     auto_close: flag(),
@@ -564,6 +566,7 @@ const extraQuiz = z
     pass_percent: z.optional(percent('合格にする正解の割合', 1)),
     show_answers: flag(),
     look: choice(QUIZ_LOOKS, 'plain'),
+    game: choice(QUIZ_GAMES, DEFAULT_QUIZ_GAME),
     multi: flag(),
     time_limit: timeLimit(),
     auto_close: flag(),

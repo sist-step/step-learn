@@ -2,10 +2,12 @@ import { Button } from '../../components/button'
 import { Block, Card, Stat, Stats, Table } from '../../components/card'
 import { AppShell } from '../../components/layout'
 import { QuizReview, QuizScoreChip } from './components/quiz'
+import { GAME_PANELS } from './components/quiz-panel'
 import { Styles } from '../../components/style'
 import { Avatar, Breadcrumbs, Chip, EmptyState, PageHeader, Person, formatDateTime, userMeta } from '../../components/ui'
 import { coursePath, type CourseRef } from '../../lib/course-path'
 import type { CourseAccess } from '../../lib/courses'
+import { QUIZ_GAME_INFO, type QuizGame } from './games'
 import { QUIZ_KIND_LABELS, quizPercent, type QuizKind, type QuizReviewItem, type QuizScore } from './quiz'
 import type { QuizAttemptSummary, QuizStudent } from './quiz-store'
 
@@ -42,85 +44,89 @@ export const BoardPage = ({
   item,
   pageUrl,
   room,
+  game,
   questions,
 }: {
   access: CourseAccess
   item: QuizTarget
   pageUrl: string
+  /** 問題と場所の呼び名（features/quiz/games.ts）と、集計と順位の見た目を、遊んでいるゲームのものにする */
+  game: QuizGame
   /** features/quiz/play.ts の playRoomKey */
   room: string
   questions: { prompt: string; code: string }[]
-}) => (
-  <AppShell tone={access.course.color}>
-    <Styles
-      use={[
-        '/src/features/quiz/components/quiz.css',
-        '/src/features/quiz/components/quiz-game.css',
-        '/src/features/quiz/components/quiz-board.css',
-      ]}
-    />
-    <Breadcrumbs items={crumbs(access, item, pageUrl)} />
-    <PageHeader
-      title="投影用の画面"
-      description="教室のプロジェクターに映す画面です。進めるのは、小テストの画面の「スタート」などのボタンです。"
-      actions={
-        <>
-          <Button icon="maximize" data-qb-full>
-            全画面にする
-          </Button>
-          <Button href={pageUrl} variant="ghost" icon="chevronLeft">
-            アイテムへ戻る
-          </Button>
-        </>
-      }
-    />
-    <section class="quiz-board" data-quiz-board data-qb-room={room} data-qb-phase="lobby" aria-label={item.title}>
-      <header class="qb-head">
-        <p class="qb-title">{item.title}</p>
-        <p class="qb-gate" data-qb-gate hidden />
-        <p class="qb-status" data-qb-status role="status">
-          つないでいます…
-        </p>
-      </header>
-      <div class="qb-lobby" data-qb-lobby>
-        <p class="qb-big">
-          <span data-qb-players>0</span> 人
-        </p>
-        <p class="qb-lead">がステーションに入っています。小テストを開いて「ステーションに入る」を押そう。</p>
-      </div>
-      <ol class="qb-prompts">
-        {questions.map((q, n) => (
-          <li class="qb-prompt" data-qb-prompt hidden>
-            <p class="qb-prompt-no">ゲート {n + 1}</p>
-            <p class="qb-prompt-text">{q.prompt}</p>
-            {q.code && (
-              <pre class="qb-prompt-code">
-                <code>{q.code}</code>
-              </pre>
-            )}
-          </li>
-        ))}
-      </ol>
-      <div class="qb-question" data-qb-question hidden>
-        <p class="qb-clock" data-qb-clock aria-label="残り時間" />
-        <div class="qb-progress">
-          <span class="qb-progress-fill" data-qb-progress />
+}) => {
+  const { stage, place } = QUIZ_GAME_INFO[game]
+  return (
+    <AppShell tone={access.course.color}>
+      <Styles use={['/src/features/quiz/components/quiz.css', GAME_PANELS[game].style, '/src/features/quiz/components/quiz-board.css']} />
+      <Breadcrumbs items={crumbs(access, item, pageUrl)} />
+      <PageHeader
+        title="投影用の画面"
+        description="教室のプロジェクターに映す画面です。進めるのは、小テストの画面の「スタート」などのボタンです。"
+        actions={
+          <>
+            <Button icon="maximize" data-qb-full>
+              全画面にする
+            </Button>
+            <Button href={pageUrl} variant="ghost" icon="chevronLeft">
+              アイテムへ戻る
+            </Button>
+          </>
+        }
+      />
+      <section class="quiz-board" data-quiz-board data-qb-room={room} data-qb-game={game} data-qb-phase="lobby" aria-label={item.title}>
+        <header class="qb-head">
+          <p class="qb-title">{item.title}</p>
+          <p class="qb-gate" data-qb-gate hidden />
+          <p class="qb-status" data-qb-status role="status">
+            つないでいます…
+          </p>
+        </header>
+        <div class="qb-lobby" data-qb-lobby>
+          <p class="qb-big">
+            <span data-qb-players>0</span> 人
+          </p>
+          <p class="qb-lead">
+            が{place}に入っています。小テストを開いて「{place}に入る」を押そう。
+          </p>
         </div>
-        <p class="qb-answered" data-qb-answered />
-      </div>
-      <div class="qb-reveal" data-qb-reveal hidden>
-        <div class="qb-reveal-col">
-          <p class="qb-tally" data-qb-tally />
-          <div class="qg-chart" data-qb-chart hidden />
+        <ol class="qb-prompts">
+          {questions.map((q, n) => (
+            <li class="qb-prompt" data-qb-prompt hidden>
+              <p class="qb-prompt-no">
+                {stage} {n + 1}
+              </p>
+              <p class="qb-prompt-text">{q.prompt}</p>
+              {q.code && (
+                <pre class="qb-prompt-code">
+                  <code>{q.code}</code>
+                </pre>
+              )}
+            </li>
+          ))}
+        </ol>
+        <div class="qb-question" data-qb-question hidden>
+          <p class="qb-clock" data-qb-clock aria-label="残り時間" />
+          <div class="qb-progress">
+            <span class="qb-progress-fill" data-qb-progress />
+          </div>
+          <p class="qb-answered" data-qb-answered />
         </div>
-        <div class="qb-reveal-col">
-          <ol class="qg-ranks" data-qb-teams aria-label="チームの得点" hidden />
-          <ol class="qg-ranks" data-qb-top aria-label="順位" hidden />
+        <div class="qb-reveal" data-qb-reveal hidden>
+          <div class="qb-reveal-col">
+            <p class="qb-tally" data-qb-tally />
+            <div class="qg-chart" data-qb-chart hidden />
+          </div>
+          <div class="qb-reveal-col">
+            <ol class="qg-ranks" data-qb-teams aria-label="チームの得点" hidden />
+            <ol class="qg-ranks" data-qb-top aria-label="順位" hidden />
+          </div>
         </div>
-      </div>
-    </section>
-  </AppShell>
-)
+      </section>
+    </AppShell>
+  )
+}
 
 const percentText = (score: QuizScore) => `${Math.round(quizPercent(score))}%`
 
