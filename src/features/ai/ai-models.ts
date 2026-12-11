@@ -84,7 +84,8 @@ export const AI_MODEL_LABELS: Record<AiModel, string> = {
 export const AI_CHAT_MODELS: readonly AiModel[] = ['deepseek/deepseek-v4.1-flash-1017', 'claude-haiku-5-5']
 
 /** チャットのモデルが、利用者がパネルで「難しい依頼」を選んだ発言だけを任せるモデル */
-export const AI_HARD_TASK_MODELS: Partial<Record<AiModel, AiModel>> = { 'claude-haiku-5-5': 'claude-sonnet-5-5' }
+// 一時的に空にしている。ボタンや処理を消さないのは、{ 'claude-haiku-5-5': 'claude-sonnet-5-5' } に戻すだけで再開できるようにするため
+export const AI_HARD_TASK_MODELS: Partial<Record<AiModel, AiModel>> = {}
 
 // display: 'updates' で受け取らないのは、返るのが短い要約だけで、回答の本文の代わりにはならないため
 /**
