@@ -3,6 +3,7 @@
 import { io, type Socket } from 'socket.io-client'
 import { confirmNear, toast } from '../../client/core'
 import { $$, fetchJson } from '../../client/dom'
+import { stageNameOf } from './games'
 import {
   PLAY_SOCKET_PATH,
   type PlayBreakdown,
@@ -43,6 +44,7 @@ function create(root: HTMLElement): Play | null {
   const base = root.dataset.qgPlay
   if (!room || !base) return null
   const leading = root.hasAttribute('data-qg-host')
+  const stageName = stageNameOf(root.dataset.quizGame)
   const stages = $$<HTMLElement>('[data-qg-stage][data-quiz-id]', root)
   const count = stages.length
   const el = <T extends HTMLElement = HTMLElement>(name: string) => root.querySelector<T>(`[data-qg-${name}]`)
@@ -116,9 +118,9 @@ function create(root: HTMLElement): Play | null {
       case 'lobby':
         return leading ? `${total} 人が入っています` : 'スタートを待っています'
       case 'question':
-        return `ゲート ${n + 1} · ${answered} / ${total} 人が回答`
+        return `${stageName} ${n + 1} · ${answered} / ${total} 人が回答`
       case 'reveal':
-        return `ゲート ${n + 1} · ${total} 人中 ${correct} 人が正解`
+        return `${stageName} ${n + 1} · ${total} 人中 ${correct} 人が正解`
     }
   }
 
@@ -206,7 +208,7 @@ function create(root: HTMLElement): Play | null {
     fillChart(chart, now)
     showRanking()
     ring(root, 'timeup')
-    openCard('host', `ゲート ${now.n + 1} の結果`)
+    openCard('host', `${stageName} ${now.n + 1} の結果`)
   }
 
   function hideResult() {

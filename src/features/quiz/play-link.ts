@@ -1,4 +1,4 @@
-import type { SoundName } from './world-sound'
+import type { SoundName } from './games/station/world-sound'
 
 // マルチプレイの接続（play-client.ts）と、3D のゲーム（world-game.ts）の受け渡し。
 // world-game.ts から play-client.ts を直接 import しないのは、通信のライブラリを、マルチプレイではない小テストでも読み込むことになるため

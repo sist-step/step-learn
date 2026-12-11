@@ -10,6 +10,8 @@ import { getSetting, setSetting, updateSetting, type Theme } from './lib/setting
 import { applyEditMode, carriesFiles, codeEditor, confirmDialog, confirmNear, dismissLater, initCodeEditors, toast } from './client/core'
 import { initRestrictionEditors } from './client/restriction'
 import './features/quiz/client'
+import { isQuizGame, type QuizGame } from './features/quiz/games'
+import { GAME_WORLDS } from './features/quiz/games/client'
 import './features/survey/client'
 import { lockdownHooks, refreshLockdownScreens } from './features/lockdown/client'
 import './client/datetime'
@@ -1346,17 +1348,21 @@ function initAuthArt() {
   authArt.then(({ showAuthArt }) => showAuthArt(host)).catch(() => {})
 }
 
-// --- 小テストのゲームの見た目の 3D の世界（features/quiz/components/quiz.tsx の GameTake / GameResult）
-// ここに直接 import しないのは、three.js が大きく、小テストのない画面でも毎回読み込むことになるため
-let quizWorld: Promise<typeof import('./features/quiz/world')> | null = null
+// --- 小テストのゲームの見た目の世界（features/quiz/games/<ゲーム>/views.tsx の [data-qg-world]）
+// ここに直接 import しないのは、ゲームの世界（three.js など）が大きく、小テストのない画面でも毎回読み込むことになるため。読み込むのは、画面に出ているゲームの分だけ
+const quizWorlds = new Map<QuizGame, ReturnType<(typeof GAME_WORLDS)[QuizGame]>>()
 function initQuizWorlds() {
-  void quizWorld?.then(({ releaseDetachedQuizWorlds }) => releaseDetachedQuizWorlds())
-  const hosts = $$<HTMLElement>('[data-qg-world]:not([data-ready])')
-  // 動きを減らす設定では 3D を描かずに、問題を一覧で出す（quiz-game.css）ので、three.js を取りに行かない
-  if (!hosts.length || reducedMotion()) return
-  quizWorld ??= import('./features/quiz/world')
-  // 失敗してもトーストを出さないのは、問題を一覧で出していて、解答には困らないため
-  quizWorld.then(({ mountQuizWorld }) => hosts.forEach(mountQuizWorld)).catch(() => hosts.forEach((host) => (host.dataset.flat = '')))
+  for (const world of quizWorlds.values()) world.then(({ releaseDetachedQuizWorlds }) => releaseDetachedQuizWorlds()).catch(() => {})
+  // 動きを減らす設定では世界を描かずに、問題を一覧で出す（ゲームの CSS）ので、取りに行かない
+  if (reducedMotion()) return
+  for (const host of $$<HTMLElement>('[data-qg-world]:not([data-ready])')) {
+    const game = host.dataset.qgGame
+    if (!isQuizGame(game)) continue
+    const world = quizWorlds.get(game) ?? GAME_WORLDS[game]()
+    quizWorlds.set(game, world)
+    // 失敗してもトーストを出さないのは、問題を一覧で出していて、解答には困らないため
+    world.then(({ mountQuizWorld }) => mountQuizWorld(host)).catch(() => (host.dataset.flat = ''))
+  }
 }
 
 // --- マルチプレイの小テスト（features/quiz/components/quiz.tsx の GameTake）: サーバーの進み具合につなぐ
@@ -1369,7 +1375,7 @@ function initQuizPlays() {
   quizPlay ??= import('./features/quiz/play-client')
   quizPlay
     .then(({ mountQuizPlay }) => games.forEach(mountQuizPlay))
-    .catch(() => toast('みんなのステーションにつなげませんでした。読み込み直してください。', 'error'))
+    .catch(() => toast('みんなのゲームにつなげませんでした。読み込み直してください。', 'error'))
 }
 
 // --- マルチプレイの小テストの投影用の画面（features/quiz/views.tsx の BoardPage）

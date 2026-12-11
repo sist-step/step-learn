@@ -26,7 +26,7 @@ const STYLESHEETS = [
   '/src/features/agent/components/agent.css',
   '/src/features/quiz/components/quiz.css',
   '/src/features/survey/components/survey.css',
-  '/src/features/quiz/components/quiz-game.css',
+  '/src/features/quiz/games/station/station.css',
   '/src/features/quiz/components/quiz-board.css',
   '/src/features/collab/components/collab.css',
   '/src/features/publication/components/publication.css',

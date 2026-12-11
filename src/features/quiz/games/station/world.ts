@@ -329,7 +329,7 @@ export function releaseDetachedQuizWorlds() {
   }
 }
 
-/** 小テストのゲームの見た目の枠（[data-qg-world]）に、3D の世界を描く。WebGL を使えなければ、枠に data-flat を付けて、問題を一覧で出す（quiz-game.css） */
+/** 小テストのゲームの見た目の枠（[data-qg-world]）に、3D の世界を描く。WebGL を使えなければ、枠に data-flat を付けて、問題を一覧で出す（station.css） */
 export function mountQuizWorld(host: HTMLElement) {
   // data-flat は、3D を描けなかった枠。もう一度 3D にはしない
   if (still.matches || host.dataset.ready !== undefined || host.dataset.flat !== undefined) return

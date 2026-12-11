@@ -12,6 +12,7 @@ export function getQuizSettings(itemId: number): QuizSettings {
       passPercent: quizItems.passPercent,
       showAnswers: quizItems.showAnswers,
       look: quizItems.look,
+      game: quizItems.game,
       multi: quizItems.multi,
       timeLimit: quizItems.timeLimit,
       autoClose: quizItems.autoClose,

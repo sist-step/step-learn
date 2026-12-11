@@ -23,6 +23,7 @@ import {
 } from '../features/code/code'
 import { COLLAB_KINDS, COLLAB_SCOPES } from '../features/collab/collab'
 import { LIST_MODES } from '../features/lockdown/lockdown'
+import { DEFAULT_QUIZ_GAME, QUIZ_GAMES } from '../features/quiz/games'
 import { DEFAULT_PASS_PERCENT, DEFAULT_TIME_LIMIT, QUIZ_LOOKS, type QuizAnswerRecord, type QuizQuestion } from '../features/quiz/quiz'
 import { PUBLICATION_STATUSES } from '../features/publication/publication'
 import type { SurveyAnswer, SurveyQuestion } from '../features/survey/survey'
@@ -542,6 +543,8 @@ export const quizItems = sqliteTable(
     /** 採点のあとに、不正解だった問題の正解と解説も見せる */
     showAnswers: integer('show_answers').notNull().default(1),
     look: text('look', { enum: QUIZ_LOOKS }).notNull().default('plain'),
+    /** ゲームの見た目のときに出すゲーム（features/quiz/games.ts） */
+    game: text('game', { enum: QUIZ_GAMES }).notNull().default(DEFAULT_QUIZ_GAME),
     /** ゲームの見た目を、クラスの全員で同じ進み具合で遊ぶ */
     multi: integer('multi').notNull().default(0),
     /** マルチプレイの、1 問の制限時間（秒） */
@@ -553,7 +556,7 @@ export const quizItems = sqliteTable(
     /** マルチプレイのチームの数。0 は、分けない */
     teams: integer('teams').notNull().default(0),
   },
-  (t) => [check('quiz_items_look', sql`${t.look} IN ('plain', 'game')`)],
+  (t) => [check('quiz_items_look', sql`${t.look} IN ('plain', 'game')`), check('quiz_items_game', sql`${t.game} IN ('station')`)],
 )
 
 /**

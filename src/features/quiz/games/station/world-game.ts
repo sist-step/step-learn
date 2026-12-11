@@ -20,9 +20,9 @@ import {
   type Material,
   type WebGLRenderer,
 } from 'three'
-import { $$, flushStyle } from '../../client/dom'
-import { PLAY_EMOTES } from './play'
-import { playLinks } from './play-link'
+import { $$, flushStyle } from '../../../../client/dom'
+import { PLAY_EMOTES } from '../../play'
+import { playLinks } from '../../play-link'
 import { createCrew } from './world-crew'
 import { BODY, FLOAT, HALL, HOP, STEP_UP, ceilingOf, createLayout, inside, worldOf, yawOf, type Spot } from './world-layout'
 import { SOUND_LABELS, createSound, type SoundName } from './world-sound'

@@ -25,7 +25,9 @@ import {
 import { SelectField } from '../components/form'
 import type { IconName } from '../components/icons'
 import { Markdown, MarkdownEditor } from '../components/markdown'
-import { QuizFields, QuizPanel } from '../features/quiz/components/quiz'
+import { QuizFields } from '../features/quiz/components/quiz'
+import { QuizPanel } from '../features/quiz/components/quiz-panel'
+import { DEFAULT_QUIZ_GAME, isQuizGame } from '../features/quiz/games'
 import { CollabFacts, CollabPanel, CollabPickFields } from '../features/collab/components/collab'
 import { COLLAB_KIND, collabSettingsOf, isCollabKind, isCollabScope, type CollabView } from '../features/collab/collab'
 import { PresentationBar, PresentationEditNote, PresentationStage } from '../features/presentation/components/presentation'
@@ -596,6 +598,7 @@ const QuizKindFields: ExtraKind['Fields'] = ({ values, errors, idPrefix }) => {
         passPercent={typeof values.pass_percent === 'string' ? values.pass_percent : String(saved.passPercent)}
         showAnswers={typeof values.show_answers === 'string' ? (values.show_answers === '0' ? 0 : 1) : saved.showAnswers}
         look={saved.look}
+        game={saved.game}
         multi={saved.multi}
         timeLimit={saved.timeLimit}
         autoClose={saved.autoClose}
@@ -639,6 +642,7 @@ const quiz: ExtraKind = {
       passPercent: edited && typeof values.pass_percent === 'number' ? values.pass_percent : DEFAULT_PASS_PERCENT,
       showAnswers: edited && values.show_answers === 0 ? 0 : 1,
       look: edited && isQuizLook(values.look) ? values.look : 'plain',
+      game: edited && isQuizGame(values.game) ? values.game : DEFAULT_QUIZ_GAME,
       multi: edited && values.multi === 1 ? 1 : 0,
       timeLimit: edited && typeof values.time_limit === 'number' ? values.time_limit : DEFAULT_TIME_LIMIT,
       autoClose: edited && values.auto_close === 1 ? 1 : 0,

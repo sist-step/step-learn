@@ -1,0 +1,1 @@
+ALTER TABLE `quiz_items` ADD `game` text DEFAULT 'station' NOT NULL;
