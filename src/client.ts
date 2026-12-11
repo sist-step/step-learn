@@ -193,17 +193,35 @@ document.addEventListener('submit', async (e) => {
 
   // 二重送信防止とローディング表示
   if (form.hasAttribute('data-loading-form')) {
-    const btn =
-      e.submitter instanceof HTMLButtonElement
-        ? e.submitter
-        : form.querySelector<HTMLButtonElement>('button[type=submit], button:not([type])')
-    if (btn) {
-      setTimeout(() => {
+    const buttons = submitButtonsOf(form).filter((btn) => !btn.disabled)
+    const pressed = e.submitter instanceof HTMLButtonElement ? e.submitter : buttons[0]
+    // すぐに disabled にしないのは、押したボタンの name と value が送信の値から落ちるため
+    setTimeout(() => {
+      for (const btn of buttons) {
         btn.disabled = true
-        btn.classList.add('loading')
-      })
-    }
+        btn.dataset.loadingLocked = ''
+      }
+      pressed?.classList.add('loading')
+    })
   }
+})
+
+const submitButtonsOf = (form: HTMLFormElement) =>
+  [...form.elements].filter((el): el is HTMLButtonElement => el instanceof HTMLButtonElement && el.type === 'submit')
+
+function releaseButtons(buttons: HTMLButtonElement[]) {
+  for (const btn of buttons) {
+    if (btn.hasAttribute('data-loading-locked')) {
+      btn.disabled = false
+      delete btn.dataset.loadingLocked
+    }
+    btn.classList.remove('loading')
+  }
+}
+
+// data-reload のフォームで別のページへ移ったあと、戻るで bfcache から復元されると押せないまま残るため
+addEventListener('pageshow', (e) => {
+  if (e.persisted) releaseButtons($$<HTMLButtonElement>('button[data-loading-locked], button.loading'))
 })
 
 // --- すべて選ぶ: data-check-all の値と同じ name のチェックボックスを、data-check-scope（なければフォーム）の中でそろえる
@@ -2118,10 +2136,7 @@ document.addEventListener('submit', (e) => {
     body: enctype === 'multipart/form-data' ? data : params,
     onFail: () => {
       delete form.dataset.confirmed
-      $$<HTMLButtonElement>('button.loading', form).forEach((btn) => {
-        btn.disabled = false
-        btn.classList.remove('loading')
-      })
+      releaseButtons(submitButtonsOf(form))
     },
   })
 })

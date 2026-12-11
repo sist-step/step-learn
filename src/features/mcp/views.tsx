@@ -67,7 +67,7 @@ export const ConsentPage = ({
         接続はユーザーメニューの「AI アプリとの接続」からいつでも解除できます。心当たりがなければ「許可しない」を押してください。
       </p>
       {/* 再読み込みなしの遷移にしないのは、許可したあと AI アプリ（別オリジン）の戻り先へ移り、fetch では追えないため */}
-      <form method="post" action="/oauth/authorize" class="mcp-consent-actions" data-reload>
+      <form method="post" action="/oauth/authorize" class="mcp-consent-actions" data-reload data-loading-form>
         {Object.entries(fields).map(([name, value]) => value !== undefined && <input type="hidden" name={name} value={value} />)}
         <Button type="submit" name="decision" value="deny">
           許可しない
