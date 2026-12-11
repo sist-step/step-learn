@@ -203,6 +203,8 @@ document.addEventListener('submit', async (e) => {
       }
       pressed?.classList.add('loading')
     })
+    // 取り消されたときに戻さず時間で戻すのは、ページを移る遷移が Esc や中止ボタンで止められたことを知る手段がないため
+    if (form.hasAttribute('data-reload')) setTimeout(() => releaseButtons(buttons), 10_000)
   }
 })
 
