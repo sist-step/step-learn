@@ -3,7 +3,7 @@
 beta（開発者が確かめるためのサーバー）と本番は、別々の VPS で動いています。
 
 - **beta**：`master` への push で CI（`.github/workflows/ci.yml`）が成功すると、`.github/workflows/deploy.yml` が動く
-  1. GitHub のランナー（`ubuntu-latest`）で app・sandbox・browser の 3 つのイメージをビルドし、GitHub Container Registry（`ghcr.io/<リポジトリ>/step-learn` など、タグはコミットの SHA）に push する
+  1. beta のサーバーのセルフホストランナーで app・sandbox・browser の 3 つのイメージをビルドし、GitHub Container Registry（`ghcr.io/<リポジトリ>/step-learn` など、タグはコミットの SHA）に push する
   2. beta のサーバーのセルフホストランナーが、そのイメージを `docker compose pull` して `docker compose up -d --no-build` で入れ替える
   3. 起動できたら、コミットに状態 `deploy/beta`（成功）を付ける
 - **本番**：GitHub でリリースを公開すると、`.github/workflows/release.yml` が動く
@@ -12,7 +12,7 @@ beta（開発者が確かめるためのサーバー）と本番は、別々の 
 
 リリースは、beta で確かめた `master` のコミットにタグを付けて作ります。プレリリースにしたリリースは本番に入れません。`master` に続けて push すると、beta のデプロイは最後のコミットだけになることがあり、飛ばされたコミットではリリースできません。
 
-サーバーではビルドしません（小さな VPS で、動いている本番の横で `npm ci` と `vite build` を走らせるとメモリが足りなくなるため）。3 日より古い使っていないイメージと、ビルドキャッシュはデプロイのたびに消します。
+本番のサーバーではビルドしません（小さな VPS で、動いている本番の横で `npm ci` と `vite build` を走らせるとメモリが足りなくなるため）。ビルドする beta のサーバーには、動いている beta とは別に 2GB ほどのメモリの空きが要ります。3 日より古い使っていないイメージとビルドキャッシュは、デプロイのたびに消します。
 CI はチェックだけを行い、デプロイはしません。beta は Actions の画面から手動で再デプロイすることもできます（`master` のみ）。本番を入れ直すときは、Release のワークフローの実行を Re-run します。
 
 | デプロイ | きっかけ | ランナーのラベル | Environment |
