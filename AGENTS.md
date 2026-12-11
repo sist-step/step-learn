@@ -20,15 +20,20 @@ npm run docs:index -- --docs ../step-docs/src/content/docs --out ai-docs  # AI �
 
 ## 作業の進め方
 
-- `master` に直接コミットしない。`feature/` `fix/` `chore/` `docs/` のブランチを切る
+- 作業は `feature/` `fix/` `chore/` `docs/` のブランチで行い、終わったら PR を通さずに `master` に直接 push する（`push` スキル）
+  - push はユーザーが求めたときだけ行う。push すると CI のあとに beta へデプロイされる。本番にはリリースを公開するまで出ない
+  - 壊したら自分ですぐ直す。すぐに直せなければ `git revert` を push して戻す。master を壊したままにしない
+  - 自分の担当の外の変更で、誰かに見てもらいたいときだけ PR を作る（`create-pr` スキル）
+  - master の履歴にマージコミットを作らない。`origin/master` に rebase してから push する
 - ファイルを編集する作業は worktree で行う（複数のセッションで並行して作業するため。詳しくは CONTRIBUTING.md の「並行して作業する」）
   - Claude Code では、メインの作業ディレクトリにいるときに編集を伴う依頼を受けたら、最初のファイルを編集する前に `EnterWorktree` で worktree を作って移る。ユーザーに確認しなくてよい。名前は作業内容に合わせて `feature/quiz` `fix/login-redirect` のように付ける（そのままブランチ名になる）
   - 質問への回答や調査だけなら worktree は作らない。調査の途中で編集が必要になったら、その時点で作る
   - すでに worktree の中にいるときは新しく作らない
-  - worktree は `origin/master` から作られる。メインの作業ディレクトリの未プッシュのブランチを土台にする作業なら、作る前にユーザーに確認する
+  - Codex では worktree の中で動かす（CLI は `codex --worktree`、アプリは Worktree を選ぶ）。メインの作業ディレクトリで動いていたら、編集の前にそう伝えて起動し直してもらう。Codex の worktree はブランチがなく、`.env` も `data/` もないので、最初のファイルを編集する前に `npm run worktree:setup -- <名前>` で、最新の master からブランチを切って準備する（名前の付け方は Claude Code と同じ）
+  - worktree は、作る直前に origin の最新の master を取り込んで `origin/master` から作られる。メインの作業ディレクトリの未プッシュのブランチを土台にする作業なら、作る前にユーザーに確認する
   - 開発サーバーは 5173 番（メイン）・5174 番（Moodle 検証環境）を使わず、作成時に表示されたポートで `npm run dev -- --port <番号> --strictPort` を自分で起動する
-  - マイグレーションを生成する作業は、同時に 1 つの worktree だけで行う
-  - PR を作ったら worktree を削除してメインの作業ディレクトリに戻る（`create-pr` スキルの最後の手順）
+  - マイグレーションを生成する作業は、同時に 1 つの worktree だけで行う。生成する直前に `origin/master` に rebase し、生成したら早めに push する
+  - master に push したら（PR のときは作ったら）worktree を削除してメインの作業ディレクトリに戻る（`push`・`create-pr` スキルの最後の手順）
 - 作業内容に応じて、以下のスキルを**書き始める前に**読み込む。スキルの実体は `.claude/skills/<名前>/SKILL.md`（Codex 向けに `.agents/skills/` からシンボリックリンクしている）
 
 | 作業 | スキル |
@@ -38,7 +43,8 @@ npm run docs:index -- --docs ../step-docs/src/content/docs --out ai-docs  # AI �
 | 見た目・CSS・UI 部品・クライアント JS | `ui` |
 | 実装を終えて報告する前 | `verify` |
 | コミット | `commit` |
-| PR を作る | `create-pr` |
+| master に push する | `push` |
+| PR を作る（見てもらいたい変更だけ） | `create-pr` |
 
 ## 守ること
 
@@ -115,7 +121,7 @@ src/moodle-mode/       Moodle モード。2 月の完全移行で消すので、
 - 環境変数を読むのは `lib/config.ts` だけ。足したら `.env.example` と `docs/production.md` の環境変数も更新する
 - 日時は UNIX 秒（整数）で扱い、表示は `formatDate`（Asia/Tokyo）
 - 処理の完了を待たなくてよい後片付けは `inBackground(...)` に渡す
-- ランタイム依存は増やさない。まず Web 標準と Node 標準モジュールで書けないか考え、どうしても要るなら理由を PR に書く
+- ランタイム依存は増やさない。まず Web 標準と Node 標準モジュールで書けないか考え、どうしても要るなら理由をコミットメッセージに書く
 
 ### コメント
 

@@ -155,4 +155,4 @@ Moodle モードの種類ごとの入力欄（`moodle-mode/extra-kinds.tsx`）�
 
 - ライト / ダークの両方
 - スマホ幅（375px 前後）でレイアウトが崩れない・横スクロールが出ない
-- UI を変えた PR にはスクリーンショット（Before / After）を付ける
+- UI を変えて PR を作るときは、スクリーンショット（Before / After）を付ける

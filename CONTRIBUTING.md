@@ -6,7 +6,7 @@
 - npm
 
 ```sh
-npm install
+npm install          # git の pre-push フック（scripts/git-hooks/）もこれで有効になります
 npm run dev          # http://localhost:5173
 npm run dev:users    # 開発用のユーザー admin / teacher / student（パスワードはユーザー名と同じ）
 ```
@@ -39,7 +39,7 @@ npm run build
 | 全体に関わる運用の手順と設定（環境変数・Docker・デプロイ・バックアップなど） | `docs/` のテーマごとのファイル |
 | 特定のディレクトリだけに関わる手順（`sandbox/`・`browser/`・`moodle/`・`vscode-extension/`・`desktop/`） | そのディレクトリの README（拡張機能は `DEVELOPMENT.md`。`README.md` は Marketplace のページになるため） |
 | 開発の規則 | `AGENTS.md`、`.claude/skills/`（人向けの流れはこのファイル） |
-| なぜそうしたか | コミットメッセージと PR の本文 |
+| なぜそうしたか | コミットメッセージ |
 
 - README には機能の一覧や仕様を書きません。機能を足しても README は変えません
 - `docs/` とディレクトリの README に書くのは、コードを読んでもわからない手順だけです。外のサービスの設定、サーバーの準備、障害のときの戻し方などで、仕組みの説明や挙動の仕様は書きません
@@ -49,7 +49,7 @@ npm run build
 
 ## ブランチ
 
-`master` から作業ブランチを切り、PR でマージします。`master` へ直接 push はしません。
+最新の `master` から作業ブランチを切り（`git fetch origin` してから `origin/master` を土台にする）、終わったら PR を通さずに `master` へ直接 push します（「master に push する」）。
 
 | 種類 | ブランチ名の例 |
 | --- | --- |
@@ -64,47 +64,62 @@ npm run build
 
 - 普通に `claude` で起動したセッションでも、編集を伴う依頼をすると Claude が最初の編集の前に worktree を作って移ります（`AGENTS.md` の指示）。質問や調査だけならメインの作業ディレクトリのままです
 - 自分で作るときは `claude -w feature-quiz` で起動します
-- `WorktreeCreate` フック（`scripts/worktree.ts`）が `origin/master` から worktree を作り、`npm ci`・`.env` のコピー・`data/` のコピーまで行います。DB は起動中の開発サーバーがあっても壊れないよう、SQLite のバックアップ機能で複製します
+- `WorktreeCreate` フック（`scripts/worktree.ts`）が origin から最新の master を取り込んで `origin/master` から worktree を作り、`npm ci`・`.env` のコピー・`data/` のコピーまで行います。DB は起動中の開発サーバーがあっても壊れないよう、SQLite のバックアップ機能で複製します
 - 名前が `feature/` `fix/` `chore/` `docs/`（または `feature-` など）で始まるとブランチは `feature/…` などになり、それ以外は `worktree-<名前>` になります。同じ名前のブランチがあれば、それを開きます
 - 開発サーバーはポートを分けて起動します。作成時に空いているポート（5180 番から）が表示されます: `npm run dev -- --port 5180 --strictPort`
-- PR を作ると、Claude が worktree を削除してメインの作業ディレクトリに戻ります（`create-pr` スキル）。`WorktreeRemove` フックが worktree を消し、マージ済みのブランチだけを削除します。マージ前のブランチはプッシュ済みのまま残ります
-- Claude Code 以外（Codex や `git worktree add`）で作った worktree では、その中で `npm run worktree:setup` を実行すると同じ準備ができます
+- master に push すると（PR のときは作ると）、Claude が worktree を削除してメインの作業ディレクトリに戻ります（`push`・`create-pr` スキル）。`WorktreeRemove` フックが worktree を消し、`origin/master` に入ったブランチだけを削除します。PR のブランチはプッシュ済みのまま残ります
+- 作るときと消すときに、メインの作業ディレクトリが `master` で変更がなければ、その `master` も `origin/master` まで進めます。開発サーバー（5173 番）にも最新が反映されます
+- Codex では `codex --worktree` で起動します（アプリでは Worktree を選ぶ）。Codex の worktree はブランチがなく、`.env` や `data/` もコピーされないので、Codex が最初に `npm run worktree:setup -- <名前>` を実行して、最新の master からブランチを切り、同じ準備をします（`AGENTS.md` の指示）。push したあとは `npm run worktree:finish` で、master に入ったブランチを削除し、メインの作業ディレクトリを最新にします
+- `git worktree add` で自分で作った worktree でも、その中で `npm run worktree:setup` を実行すると同じ準備ができます
 
 気をつけること:
 
 - `data/` は作成時点のコピーなので、worktree での変更はメインの DB に反映されません
 - ブラウザの Cookie はポートで分かれないため、どれか 1 つでログアウトや別のユーザーでのログインをすると、ほかのポートのログインも切れます
 - Moodle モードの確認は、プラグインの戻り先に合わせて 5174 番で行う必要があるため、同時に 1 か所でしかできません
-- 2 つのブランチがそれぞれマイグレーションを生成すると、後からマージする側で作り直しになります（「プルリクエスト」の最後を参照）。DB を変える作業は同時に 1 つにします
+- 2 つのブランチがそれぞれマイグレーションを生成すると、後から push する側で直すことになります（「マイグレーション」を参照）。DB を変える作業は同時に 1 つにします
 
 
 ## コミットメッセージ
 
-Conventional Commits の形で、スコープを付けて日本語で書きます。本文にはなぜ変えたかを書きます。型の一覧と細かい決まりは [.claude/skills/commit/SKILL.md](.claude/skills/commit/SKILL.md) にあります。
+Conventional Commits の形で、スコープを付けて日本語で書きます。本文にはなぜ変えたかを書きます。PR を通さないので、決めたこと・やらなかったこと・追加したマイグレーションなど、後から読む人に要ることも本文に書きます。型の一覧と細かい決まりは [.claude/skills/commit/SKILL.md](.claude/skills/commit/SKILL.md) にあります。
 
 ```
 feat(quiz): 小テストに並べ替えの形式を足す
 fix(auth): 登録キーが空のときに参加できない問題を直す
 ```
 
-## プルリクエスト
+## master に push する
 
-1. PR テンプレートに沿って概要・動作確認を書く
-2. CI（型チェック・lint・フォーマット・ビルド・マイグレーションの確認）が通っていることを確認する。Docker イメージのビルドと起動、VS Code の拡張機能の確認は、それぞれに関わるファイルを変えた PR でだけ動く
-3. CODEOWNERS のレビュー承認を得てからマージする
+全員が `master` に直接 push します。PR とレビューの承認を待たない代わりに、壊したら自分ですぐ直します。
 
-UI を変更した場合はスクリーンショットを添付してください。
-DB のスキーマを変える場合は `src/lib/schema.ts` を編集し、`npm run db:generate` で `migrations/` にマイグレーションを生成してコミットしてください（起動時に自動で適用されます）。既存のマイグレーションは編集しないでください。
+```sh
+git fetch origin master
+git rebase origin/master       # マージコミットを作らない
+git push origin HEAD:master
+```
 
-CI では `npm run db:check` で次の点を確認し、問題があればマージできません。ローカルでも同じコマンドで確認できます。
+- push の前に、差分を AI にレビューさせます（Claude Code なら `/code-review`）。PR のレビューの代わりです
+- push の前に pre-push フック（`scripts/git-hooks/pre-push`）が、型チェック・lint・フォーマット・マイグレーションを確かめます。ビルドは CI に任せます。フックは `npm install` で有効になります（`git config core.hooksPath` が `scripts/git-hooks` になる）
+- push すると CI（型チェック・lint・フォーマット・ビルド・マイグレーションの確認）が動き、通れば beta にデプロイされます。Docker イメージのビルドと起動、デスクトップアプリ、VS Code の拡張機能の確認は、それぞれに関わるファイルを変えたときだけ動きます。本番にはリリースを公開するまで出ません（[docs/deploy.md](docs/deploy.md)）
+- CI か beta へのデプロイが失敗したら、push した人がすぐに直します。すぐに直せなければ `git revert` を push して戻します
+- `--force` と `--no-verify` は使いません
 
-- ベースブランチで適用済みのマイグレーション（SQL・スナップショット・journal のエントリ）が変更・削除されていない
+PR を作るのは、自分の担当や得意な分野の外の変更で、誰かに見てもらいたいときだけです。PR テンプレートに沿って書き、UI を変えた場合はスクリーンショットを添付してください。見てもらう人は PR を作るときに Reviewers で指定します（CODEOWNERS は置いていません）。
+
+## マイグレーション
+
+DB のスキーマを変える場合は `src/lib/schema.ts` を編集し、`npm run db:generate` で `migrations/` にマイグレーションを生成してコミットしてください（起動時に自動で適用されます）。既存のマイグレーションは編集しないでください。生成する直前に `origin/master` に rebase し、生成したら早めに push します。
+
+`npm run db:check` で次の点を確認します。pre-push フックと CI でも同じものが動き、問題があれば push が止まるか CI が失敗します。
+
+- `master` で適用済みのマイグレーション（SQL・スナップショット・journal のエントリ）が変更・削除されていない
 - 追加したマイグレーションの作成日時が既存のものより新しい（古いと適用済みの DB で実行されない）
 - `migrations/` の SQL がすべて journal に載っている
 - `schema.ts` とマイグレーションが一致している（`npm run db:generate` のし忘れがない）
-- 空の DB と、ベースブランチのマイグレーションを適用済みの DB の両方に適用できる
+- 空の DB と、`master` のマイグレーションを適用済みの DB の両方に適用できる
 
-ほかの PR が先にマイグレーションを追加してマージされた場合は、ベースブランチを取り込みます。自分のマイグレーションを自分の開発 DB にしか適用していなければ、削除して `npm run db:generate` で作り直します。ほかの環境に適用済みなら削除せず、journal と最後のスナップショットだけを直して両立させます（`db-change` スキル）。
+ほかの人が先にマイグレーションを push していた場合は、`origin/master` に rebase します。自分のマイグレーションを自分の開発 DB にしか適用していなければ、削除して `npm run db:generate` で作り直します。ほかの環境に適用済みなら削除せず、journal と最後のスナップショットだけを直して両立させます（`db-change` スキル）。
 
 ## AI エージェント（Claude Code / Codex）で開発する
 

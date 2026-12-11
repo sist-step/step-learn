@@ -1,6 +1,6 @@
 ---
 name: create-pr
-description: "STEP Learn のプルリクエストを .github/pull_request_template.md に沿って作成する手順。ユーザーが「PR を作って」「プルリクを出して」「レビューに出して」と言ったとき、または /create-pr（Claude Code）・$create-pr（Codex）で起動。ブランチの確認・プッシュ・gh pr create まで行う。"
+description: "STEP Learn のプルリクエストを .github/pull_request_template.md に沿って作成する手順。普段は PR を通さずに master へ push する（push スキル）ので、自分の担当の外の変更を誰かに見てもらいたいときだけ使う。ユーザーが「PR を作って」「プルリクを出して」「レビューに出して」と言ったとき、または /create-pr（Claude Code）・$create-pr（Codex）で起動。ブランチの確認・プッシュ・gh pr create まで行う。"
 ---
 
 # PR の作成
@@ -38,9 +38,11 @@ description: "STEP Learn のプルリクエストを .github/pull_request_templa
 
 プッシュと PR の作成は外部に公開する操作なので、ユーザーが PR の作成を依頼した場合だけ行う。
 
+見てもらう人を `--reviewer` で指定する。非公開の Free の organization では CODEOWNERS が効かず、自動ではレビューを頼まれないため。ユーザーが誰に見てもらうかを言っていなければ、作る前に尋ねる。
+
 ```bash
 git push -u origin <branch>
-gh pr create --base master --title "<タイトル>" --body "$(cat <<'EOF'
+gh pr create --base master --reviewer <見てもらう人> --title "<タイトル>" --body "$(cat <<'EOF'
 <本文>
 EOF
 )"
